@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V100";
+  var CLIENT_V = "V101";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -451,6 +451,10 @@
     if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
     if (S.ask) app.insertAdjacentHTML("beforeend", askHtml());
     if (S.info && S.screen === "game" && S.state && S.state.game) { var tb = $(".table"); if (tb) tb.insertAdjacentHTML("beforeend", infoHtml()); }
+    if (S.screen === "game" && S.state && S.state.status === "playing" && S.state.game) {
+      var gg = S.state.game;
+      if (gg.isPenalty && gg.actorId === S.me.id && (gg.penChain || []).length && !S.pick) { var tb2 = $(".table"); if (tb2) tb2.insertAdjacentHTML("beforeend", penaltyHtml()); }
+    }
     if (T && S.screen === "game") {
       if (!$(".coach")) { var pg = $(".page"); if (pg) pg.insertAdjacentHTML("afterbegin", coachHtml()); }
       tutDecorate();
@@ -570,6 +574,9 @@
       '<select id="lobbySec" data-change="sec">' + secOptions(st.turnSeconds) + "</select>");
     h += '<span>Bot</span><div class="seg' + (isHost ? "" : " ro") + '">';
     ["easy", "mid", "hard"].forEach(function (k) { h += '<button data-act="bot" data-arg="' + k + '"' + (st.botLevel === k ? ' class="on"' : "") + ">" + lv[k] + "</button>"; });
+    h += '</div><span>Hız</span><div class="seg' + (isHost ? "" : " ro") + '">';
+    var sp = { calm: "Sakin", normal: "Normal", fast: "Hızlı" };
+    ["calm", "normal", "fast"].forEach(function (k) { h += '<button data-act="speed" data-arg="' + k + '"' + ((st.speed || "normal") === k ? ' class="on"' : "") + ">" + sp[k] + "</button>"; });
     h += "</div></div></div>";
 
     h += '<div class="actions">';
@@ -610,7 +617,7 @@
     h += '<div class="topbar"><img class="tb-logo" src="/dapai-logo.svg" alt="Dapai"><strong>' + (T ? "Alıştırma" : "Oda " + esc(st.code)) + "</strong>" + (st.turnSeconds ? '<span class="clock" id="clock">' + st.turnSeconds + "</span>" : "") +
       '<span class="sp"></span>' + (T ? "" : '<span class="badge">Tur ' + st.roundNow + "/" + st.roundsTotal + "</span>") + "</div>";
     if (T) h += coachHtml();
-    else h += '<div class="notice' + (g.noticeYou ? " me" : "") + '">' + esc(note) + "</div>";
+    else h += '<button class="notice' + (g.noticeYou ? " me" : "") + '" data-act="log" aria-label="Son hamleler">' + esc(note) + '<span class="nt-more">Son hamleler ›</span></button>';
 
     var ydOn = myHand().length === 2 && !meP.saidUno && !(pen && mine);
     var passOn = mine && g.drewOnce && !pen;
@@ -654,6 +661,7 @@
     // Katmanlar
     if (S.pick) h += pickOverlay();
     else if (S.peek) h += peekOverlay();
+    else if (S.showLog) h += logOverlay();
     return h + "</div>";
   }
 
@@ -683,6 +691,36 @@
     }
   }
 
+  // Son hamleler listesi (yeniden eskiye)
+  function logOverlay() {
+    var g = S.state.game, list = (g.log || []).slice().reverse(), now = Date.now();
+    var h = '<div class="overlay log-ov" data-act="logClose"><div class="body" data-stop="1"><div class="ov-head"><h2>Son hamleler</h2></div><div class="log-list">';
+    if (!list.length) h += '<p class="sub">Henüz hamle yok.</p>';
+    list.forEach(function (x, i) {
+      var ago = Math.max(0, Math.round((now - x.t) / 1000));
+      h += '<div class="log-row' + (i === 0 ? " last" : "") + '">' + (x.card ? mini(x.card) : '<span class="log-dot"></span>') +
+        '<div class="log-tx">' + esc(x.text) + "<small>" + (ago < 5 ? "şimdi" : ago < 60 ? ago + " sn önce" : Math.round(ago / 60) + " dk önce") + "</small></div></div>";
+    });
+    return h + '</div><button class="btn btn-main" data-act="logClose">Oyuna dön</button></div></div>';
+  }
+  // Ceza sende: cezanın nereden geldiği
+  function penaltyHtml() {
+    var g = S.state.game, ch = g.penChain || [];
+    var lines = ch.slice(-4), more = ch.length - lines.length, h = '<div class="pen-card" data-stop="1"><div class="pc-head"><b>Ceza sende!</b><span class="pc-n">+' + (g.penaltyLeft || 0) + "</span></div>";
+    if (more > 0) h += '<div class="pc-more">… ' + more + " ceza kartı daha</div>";
+    lines.forEach(function (x) {
+      var who = x.byMe ? "Sen" : esc(x.name), t;
+      if (x.kind === "mirror") t = "<b>" + who + "</b> Aynayla cezayı " + (x.byMe ? "geri yolladın" : "sana geri yolladı");
+      else if (x.kind === "bomb") t = "<b>Bomba patladı!</b> (" + who + " kurmuştu) +3";
+      else if (x.kind === "custom") t = "<b>" + who + "</b> Özel Joker 8 ile cezayı paylaştırdı";
+      else t = "<b>" + who + "</b> " + esc(cardName(x.card)) + " attı" + (x.n ? " · +" + x.n : "");
+      h += '<div class="pc-row">' + mini(x.card) + "<span>" + t + "</span></div>";
+    });
+    var def = myHand().filter(function (c) { return canPlay(c, g.top, g.chosenColor, g.stackKind); }).map(function (c) { return CARD_INFO[c.type] ? CARD_INFO[c.type].name : ""; });
+    def = def.filter(function (x, i) { return x && def.indexOf(x) === i; });
+    h += '<div class="pc-foot">Desteye dokun, <b>' + (g.penaltyLeft || 0) + " kartı</b> çek" + (def.length ? " ya da elindeki <b>" + def.join(", ") + "</b> kartını at" : "") + ".</div>";
+    return h + "</div>";
+  }
   function peekOverlay() {
     var d = S.peek, h = '<div class="overlay peek" data-act="peekClose"><div class="body">';
     h += '<div class="ov-head"><span class="peek-ic">' + IC.eye + "</span><h2>" + esc(d.name) + " oyuncusunun eli</h2></div>";
@@ -1044,7 +1082,11 @@
         hand: g.hands.me.map(function (c) { return { color: c.color, type: c.type, value: c.value, fresh: !!c.fresh }; }),
         deckCount: g.deck.length, plusStack: g.plusStack || 0, stackKind: penal ? g.stackKind : null, isPenalty: penal,
         penaltyLeft: g.drawQueue.length ? g.drawQueue[0].left : (g.plusStack || 0),
-        drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === "me"), winnerId: g.winnerId, bomb: g.bomb ? g.bomb.left : 0
+        drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === "me"), winnerId: g.winnerId, bomb: g.bomb ? g.bomb.left : 0,
+        log: (g.log || []).slice(-10), penChain: penal ? (g.penChain || []).map(function (x) {
+          var pl = room.players.filter(function (q) { return q.id === x.by; })[0];
+          return { name: pl ? pl.name : "?", byMe: x.by === "me", card: x.card, n: x.n, kind: x.kind };
+        }) : []
       }
     };
   }
@@ -1216,6 +1258,9 @@
       if (a[0] === "maxPlayers") d.maxPlayers = Math.max(2, Math.min(8, st.maxPlayers + +a[1]));
       socket.emit("settings", d);
     },
+    speed: function (k) { if (S.state.hostId === S.me.id) socket.emit("settings", { speed: k }); },
+    log: function () { S.showLog = true; render(); },
+    logClose: function () { S.showLog = false; render(); },
     bot: function (k) { if (S.state.hostId === S.me.id) socket.emit("settings", { botLevel: k }); },
     start: function () { socket.emit("start"); },
     resume: function () { socket.emit("resumeGame"); },

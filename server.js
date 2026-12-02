@@ -10,11 +10,13 @@ const R = require("./src/rules");
 const E = require("./src/engine");
 const B = require("./src/bots");
 
-const VERSION = "V100";
+const VERSION = "V101";
 const PORT = process.env.PORT || 3000;
 const STORE = path.join(__dirname, "rooms-v85.json");
 const EMPTY_CLOSE_MS = 45000;
-const BOT_DELAY_MS = process.env.YD_FAST_BOTS ? [60, 120] : [2000, 3000]; // test için hızlı botlar
+// Bot düşünme süresi (ms), odanın oyun hızına göre; testte çok hızlı
+const BOT_SPEEDS = { calm: [4500, 5500], normal: [3500, 4500], fast: [2000, 3000] };
+const FAST_TEST = !!process.env.YD_FAST_BOTS;
 
 const app = express();
 const server = http.createServer(app);
@@ -106,7 +108,7 @@ function publicRoom(room, viewerId) {
     held: room.status === "lobby" && !!g,
     seats: E.seatIds(room),
     roundsTotal: room.roundsTotal, roundNow: room.roundNow, roundId: room.roundId || 0,
-    turnSeconds: room.turnSeconds || 0, botLevel: room.botLevel || "mid",
+    turnSeconds: room.turnSeconds || 0, botLevel: room.botLevel || "mid", speed: room.speed || "normal",
     clockLeftMs: live && room._clockEnds ? Math.max(0, room._clockEnds - Date.now()) : 0,
     paused: !!(live && actorP && !actorP.isBot && !actorP.connected),
     lastRoundPts: room.lastRoundPts || {}, lastWinnerId: room.lastWinnerId || null, winBonus: R.WIN_BONUS,
@@ -129,6 +131,8 @@ function publicRoom(room, viewerId) {
       penaltyLeft: g.drawQueue.length ? g.drawQueue[0].left : (g.plusStack || 0),
       drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === viewerId),
       bomb: g.bomb ? g.bomb.left : 0,
+      log: (g.log || []).slice(-10).map((x) => ({ t: x.t, text: x.text, card: x.card })),
+      penChain: penal ? (g.penChain || []).map((x) => ({ name: (room.players.find((p) => p.id === x.by) || {}).name || "?", byMe: x.by === viewerId, card: x.card, n: x.n, kind: x.kind })) : [],
       winnerId: g.winnerId
     } : null
   };
@@ -158,7 +162,22 @@ function emitRoom(room) {
   saveRooms();
 }
 
+// Ekrandaki animasyonların süresi kadar botları beklet
+function holdFor(room, fx) {
+  let extra = 0;
+  fx.events.forEach(([name, data]) => {
+    if (name === "cardFly" && data && data.card && data.card.type !== "number") extra = Math.max(extra, 1500);
+    if (name === "cardDraw" && data) {
+      const human = room.players.some((p) => p.id === data.toId && !p.isBot);
+      if (human) extra = Math.max(extra, 900 + Math.min(1800, Math.max(0, data.n - 1) * 240));
+      else if (data.n > 1) extra = Math.max(extra, 1500);
+    }
+    if (name === "bombBoom") extra = Math.max(extra, 2000);
+  });
+  if (extra) room._holdUntil = Math.max(room._holdUntil || 0, Date.now() + extra);
+}
 function flush(room, fx) {
+  holdFor(room, fx);
   fx.events.forEach(([name, data]) => io.to(room.code).emit(name, data));
   // Sadece bir oyuncuya giden olaylar (Göz)
   (fx.private || []).forEach(([pid, name, data]) => {
@@ -209,7 +228,10 @@ function scheduleBot(room) {
   if (room.status !== "playing" || !room.game || room.game.winnerId) return;
   const actor = room.players.find((p) => p.id === E.actorOf(room.game));
   if (!actor || !actor.isBot) return;
-  const wait = BOT_DELAY_MS[0] + Math.floor(Math.random() * (BOT_DELAY_MS[1] - BOT_DELAY_MS[0]));
+  const d = FAST_TEST ? [60, 120] : (BOT_SPEEDS[room.speed] || BOT_SPEEDS.normal);
+  // Özel kart, ceza ya da kart çekme animasyonu bitmeden bot oynamasın
+  const hold = FAST_TEST ? 0 : Math.max(0, (room._holdUntil || 0) - Date.now());
+  const wait = hold + d[0] + Math.floor(Math.random() * (d[1] - d[0]));
   room._botTimer = setTimeout(() => {
     room._botTimer = null;
     if (rooms.get(room.code) !== room) return;
@@ -351,6 +373,7 @@ io.on("connection", (socket) => {
     if (d.rounds != null) room.roundsTotal = Math.max(1, Math.min(15, parseInt(d.rounds, 10) || 3));
     if (d.turnSeconds != null) room.turnSeconds = clampSeconds(d.turnSeconds);
     if (["easy", "mid", "hard"].includes(d.botLevel)) room.botLevel = d.botLevel;
+    if (["calm", "normal", "fast"].includes(d.speed)) room.speed = d.speed;
     if (d.maxPlayers != null) {
       const n = Math.max(2, Math.min(8, parseInt(d.maxPlayers, 10) || room.maxPlayers));
       room.maxPlayers = Math.max(n, room.players.length);

@@ -42,7 +42,14 @@ function activeStack(g) {
 function setNotice(g, general, perPlayer) {
   g.notice = general;
   g.noticeYou = perPlayer || {};
+  if (!g.log) g.log = [];
+  g.log.push({ t: Date.now(), text: general, card: g._lc || null });
+  if (g.log.length > 12) g.log.splice(0, g.log.length - 12);
+  g._lc = null;
 }
+const plainCard = (c) => ({ color: c.color, type: c.type, value: c.value });
+// Ceza zinciri: cezayı kimin hangi kartla büyüttüğü (cezayı çekene gösterilir)
+function chainAdd(g, by, card, n, kind) { if (!g.penChain) g.penChain = []; g.penChain.push({ by, card: plainCard(card), n, kind: kind || "" }); }
 
 function drawCards(g, pid, n, fx) {
   const taken = [];
@@ -91,8 +98,9 @@ function startRound(room) {
     saidUno: {}, winnerId: null, plusStack: 0, stackKind: null,
     drawQueue: [], afterDrawTo: null, pendingDrawn: null,
     notice: "Tur " + room.roundNow + "/" + room.roundsTotal + " başladı. Üstte: " + R.cardLabel(first),
-    noticeYou: {}
+    noticeYou: {}, log: [], penChain: []
   };
+  room.game.log.push({ t: Date.now(), text: room.game.notice, card: { color: first.color, type: first.type, value: first.value } });
   room.status = "playing";
   room.moveSeq = (room.moveSeq || 0) + 1;
   room.roundId = (room.roundId || 0) + 1;
@@ -178,6 +186,7 @@ function play(room, pid, opts, fx) {
   let gift = null;
   if (giftIdx >= 0) { gift = hand[giftIdx]; }
   hand.splice(idx, 1);
+  g._lc = plainCard(card);
   if (gift) {
     hand.splice(hand.indexOf(gift), 1);
     gift.fresh = true;
@@ -203,6 +212,8 @@ function play(room, pid, opts, fx) {
 
   switch (card.type) {
     case "draw2":
+      if (g.stackKind !== "draw2") g.penChain = [];
+      chainAdd(g, pid, card, 2);
       g.penaltyBy = pid;
       g.plusStack = (g.stackKind === "draw2" ? g.plusStack : 0) + 2;
       g.stackKind = "draw2"; g.afterDrawTo = nxt; g.currentId = nxt;
@@ -210,18 +221,21 @@ function play(room, pid, opts, fx) {
       setNotice(g, by + " +2 attı. Yığın " + g.plusStack + "." + missTxt, map);
       break;
     case "wild4":
+      g.penChain = []; chainAdd(g, pid, card, 4);
       g.penaltyBy = pid;
       g.plusStack = 4; g.stackKind = "wild4"; g.afterDrawTo = nxt; g.currentId = nxt;
       map[nxt] = "+4 yedin. Cezayı çek.";
       setNotice(g, by + " Joker +4 attı." + colTxt + missTxt, map);
       break;
     case "wdraw2":
+      g.penChain = []; chainAdd(g, pid, card, 2);
       g.penaltyBy = pid;
       g.plusStack = 2; g.stackKind = "wdraw2"; g.afterDrawTo = nxt; g.currentId = nxt;
       map[nxt] = "Joker +2 yedin. Cezayı çek.";
       setNotice(g, by + " Joker +2 attı." + colTxt + missTxt, map);
       break;
     case "custom": {
+      g.penChain = []; chainAdd(g, pid, card, 0, "custom");
       g.penaltyBy = pid;
       g.drawQueue = queue; g.stackKind = "custom"; g.afterDrawTo = nxt; g.currentId = queue[0].playerId;
       const parts = queue.map((q) => nameOf(room, q.playerId) + " " + q.left).join(", ");
@@ -230,6 +244,7 @@ function play(room, pid, opts, fx) {
       break;
     }
     case "wtarget2":
+      g.penChain = []; chainAdd(g, pid, card, 2);
       g.penaltyBy = pid;
       g.drawQueue = [{ playerId: opts.targetId, left: 2 }]; g.stackKind = "wtarget2";
       g.afterDrawTo = nxt; g.currentId = opts.targetId;
@@ -285,6 +300,7 @@ function play(room, pid, opts, fx) {
       const back = card.type === "mirror" && wasPen && src && src !== pid && g.hands[src];
       if (back) {
         // Ayna: cezanın tamamı cezayı atana döner
+        chainAdd(g, pid, card, penAmt, "mirror");
         g.drawQueue = [{ playerId: src, left: penAmt }].concat(restQ);
         g.stackKind = "mirror"; g.penaltyBy = pid;
         if (!restQ.length) g.afterDrawTo = src;
@@ -295,7 +311,7 @@ function play(room, pid, opts, fx) {
         // Kalkan (ya da geri dönemeyen Ayna): ceza silinir
         g.drawQueue = restQ;
         if (restQ.length) { g.stackKind = prevKind; g.currentId = restQ[0].playerId; }
-        else { g.afterDrawTo = null; g.currentId = nxt; }
+        else { g.afterDrawTo = null; g.currentId = nxt; g.penChain = []; }
         setNotice(g, by + " " + (card.type === "shield" ? "Kalkanla" : "Aynayla") + " " + penAmt + " kartlık cezayı sildi." + colTxt + missTxt, map);
       } else {
         g.currentId = nxt;
@@ -325,6 +341,7 @@ function play(room, pid, opts, fx) {
       g.currentId = nxt;
       setNotice(g, by + " " + R.cardLabel(card) + " attı." + missTxt, map);
   }
+  g._lc = null;
   if (card.type !== "bomb") tickBomb(room, fx);
   if (fx.reshuffled) noteReshuffle(g);
   return null;
@@ -338,6 +355,8 @@ function tickBomb(room, fx) {
   if (g.bomb.left > 0) return;
   const by = g.bomb.by;
   g.bomb = null;
+  if (!isPenalty(g)) g.penChain = [];
+  chainAdd(g, by, { color: "black", type: "bomb", value: "bomb" }, 3, "bomb");
   const t = actorOf(g);
   if (g.drawQueue.length) g.drawQueue[0].left += 3;
   else if (g.plusStack > 0) {
@@ -360,6 +379,7 @@ function noteReshuffle(g) {
 
 function finishPenalty(room, pid) {
   const g = room.game;
+  g.penChain = [];
   g.plusStack = 0;
   g.stackKind = null;
   g.currentId = g.afterDrawTo || nextSeat(room, pid, 1);

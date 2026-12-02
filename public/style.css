@@ -459,3 +459,23 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 @keyframes cntpop { from { transform: translate(-50%,-50%) scale(.4); } }
 .plusn { position: absolute; z-index: 95; left: var(--sx); top: var(--sy); transform: translate(-50%,-50%); background: #D93A75; color: #fff; font-weight: 900; font-size: 1.3rem; padding: 2px 12px; border-radius: 14px; box-shadow: 0 0 0 2px #fff, 0 6px 14px rgba(0,0,0,.45); pointer-events: none; animation: plusn 1.5s ease-out forwards; }
 @keyframes plusn { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0; } 15% { transform: translate(-50%,-50%) scale(1.25); opacity: 1; } 30% { transform: translate(-50%,-50%) scale(1); } 80% { opacity: 1; } 100% { transform: translate(-50%,-110%) scale(1); opacity: 0; } }
+
+/* ---------- Son hamleler ve ceza kartı (V101) ---------- */
+button.notice { display: block; width: 100%; text-align: left; border: 0; font-family: inherit; cursor: pointer; position: relative; padding-right: 92px; }
+.nt-more { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: .7rem; font-weight: 800; opacity: .75; white-space: nowrap; }
+.log-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 62vh; margin-bottom: 12px; }
+.log-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: rgba(255,255,255,.05); }
+.log-row.last { background: rgba(245,196,0,.14); box-shadow: inset 0 0 0 1px rgba(245,196,0,.5); }
+.log-row .mini { flex: 0 0 auto; }
+.log-dot { width: 32px; height: 46px; flex: 0 0 auto; border-radius: 6px; background: rgba(255,255,255,.08); }
+.log-tx { font-size: .86rem; line-height: 1.3; }
+.log-tx small { display: block; color: #8f98b3; font-size: .72rem; margin-top: 2px; }
+.pen-card { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: min(94%, 360px); z-index: 38;
+  background: rgba(58,16,32,.97); border: 2px solid #D93A75; border-radius: 16px; padding: 10px 12px; box-shadow: 0 10px 28px rgba(0,0,0,.5); animation: askpop .22s ease-out; }
+.pc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.pc-head b { font-size: 1.05rem; }
+.pc-n { background: #D93A75; color: #fff; font-weight: 900; font-size: 1.15rem; padding: 1px 10px; border-radius: 12px; box-shadow: 0 0 0 2px #fff; }
+.pc-row { display: flex; align-items: center; gap: 8px; font-size: .86rem; margin: 4px 0; }
+.pc-row .mini { flex: 0 0 auto; }
+.pc-more { font-size: .75rem; color: #e9b3c6; }
+.pc-foot { margin-top: 6px; font-size: .8rem; color: #ffd6e4; }
