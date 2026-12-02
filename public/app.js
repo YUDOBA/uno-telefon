@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V98";
+  var CLIENT_V = "V99";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -225,7 +225,8 @@
     S.screen = "home";
     render();
   }
-  function resetRoundUi() { S.picked = null; S.pick = null; S.stowed = false; }
+  function resetRoundUi() {
+    S.info = null; S.picked = null; S.pick = null; S.stowed = false; }
 
   // Sunucu yeni sürüme geçtiyse uygulama kendini yeniler
   function checkVersion(v) {
@@ -348,6 +349,8 @@
     app.innerHTML = fn() + verTag() + (branded ? brand() : "");
     Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el && keep[id] != null) el.value = keep[id]; });
     if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
+    if (S.ask) app.insertAdjacentHTML("beforeend", askHtml());
+    if (S.info && S.screen === "game" && S.state && S.state.game) { var tb = $(".table"); if (tb) tb.insertAdjacentHTML("beforeend", infoHtml()); }
     if (T && S.screen === "game") {
       if (!$(".coach")) { var pg = $(".page"); if (pg) pg.insertAdjacentHTML("afterbegin", coachHtml()); }
       tutDecorate();
@@ -1118,14 +1121,16 @@
     resume: function () { socket.emit("resumeGame"); },
     close: function () {
       var host = S.state && S.state.hostId === S.me.id;
-      if (host && !confirm("Oyunu herkes için kapatmak istiyor musun?")) return;
-      socket.emit("leave"); leaveLocal();
+      var go = function () { socket.emit("leave"); leaveLocal(); };
+      if (!host) return go();
+      ask({ title: "Oyun kapansın mı?", text: "Oyun herkes için kapanacak.", ok: "Oyunu kapat", cancel: "Vazgeç", danger: true, fn: go });
     },
     exit: function () {
       if (T) return tutStop();
       var st = S.state, host = st && st.hostId === S.me.id;
-      if (host && !confirm("Oda herkes için kapanacak. Emin misin?")) return;
-      socket.emit("leave"); leaveLocal();
+      var go = function () { socket.emit("leave"); leaveLocal(); };
+      if (!host) return go();
+      ask({ title: "Oda kapansın mı?", text: "Oda herkes için kapanacak ve oyun biter.", ok: "Odayı kapat", cancel: "Vazgeç", danger: true, fn: go });
     },
     dapai: function () { socket.emit("dapai"); },
     pass: function () { S.picked = null; socket.emit("pass"); },
@@ -1136,7 +1141,12 @@
       if (!t) return;
       socket.emit("chat", { text: t }); el.value = "";
     },
-    toLobby: function () { if (confirm("Oyunu duraklatıp lobiye dönmek istiyor musun?")) socket.emit("toLobby"); },
+    toLobby: function () {
+      ask({ title: "Lobiye dönülsün mü?", text: "Oyun duraklar, herkes lobiye döner. Kaldığınız yerden devam edebilirsiniz.", ok: "Lobiye dön", cancel: "Oyuna devam", fn: function () { socket.emit("toLobby"); } });
+    },
+    askOk: function () { var a = S.ask; S.ask = null; render(); if (a && a.fn) a.fn(); },
+    askCancel: function () { S.ask = null; render(); },
+    infoClose: function () { S.info = null; render(); },
     seeScores: function () { S.endView = "scores"; socket.emit("sawScores"); render(); },
     endWin: function () { S.endView = "win"; render(); },
     ready: function () { socket.emit("readyNext"); },
@@ -1166,9 +1176,31 @@
     tutEnd: function (to) { tutStop(to === "home" ? "home" : to); }
   };
 
+  // Oyunun kendi tasarımında onay penceresi (sistem penceresi yerine)
+  function ask(o) { S.ask = o; render(); }
+  function askHtml() {
+    var a = S.ask;
+    return '<div class="ask-wrap" data-act="askCancel"><div class="ask" role="dialog" aria-modal="true" data-stop="1">' +
+      '<img class="ask-logo" src="/favicon.svg" alt=""><h2>' + esc(a.title) + "</h2>" + (a.text ? '<p class="sub">' + esc(a.text) + "</p>" : "") +
+      '<div class="ask-btns"><button class="btn ask-cancel" data-act="askCancel">' + esc(a.cancel || "Vazgeç") + "</button>" +
+      '<button class="btn ' + (a.danger ? "ask-danger" : "btn-main") + '" data-act="askOk">' + esc(a.ok || "Tamam") + "</button></div></div></div>";
+  }
+  // Uzun basınca açılan kart bilgisi (masanın üstünde, oyunu durdurmaz)
+  function infoHtml() {
+    var c = S.info.card, inf = CARD_INFO[c.type] || {};
+    var turn = isMyTurn();
+    return '<div class="card-info' + (turn ? " turn" : "") + '" data-stop="1">' +
+      '<button class="ci-x" data-act="infoClose" aria-label="Kapat">✕</button>' +
+      '<div class="ci-card">' + cardHtml(c) + "</div>" +
+      '<div class="ci-tx"><b>' + esc(cardName(c)) + (inf.isNew ? ' <span class="newb">YENİ</span>' : "") + "</b>" +
+      "<p>" + esc(inf.text || "") + '</p><span class="ci-pts">Elde kalırsa ' + (inf.pts || 0) + " puan</span>" +
+      (turn ? '<span class="ci-turn">Sıra sende!</span>' : "") + "</div></div>";
+  }
+
   function sendPick() {
     var p = S.pick; if (!p) return;
     var assign = Object.keys(p.assign).filter(function (k) { return p.assign[k] > 0; }).map(function (k) { return { playerId: k, n: p.assign[k] }; });
+    if (S.dropFly) S.skipFlyUntil = Date.now() + 4000;
     socket.emit("play", { cardIndex: p.i, chosenColor: p.color, targetId: p.target, assign: assign, giftIndex: p.gift });
     if (S.dropFly) { launchDrop(p.card, S.dropFly); S.dropFly = null; }
     S.pick = null; S.picked = null;
@@ -1205,12 +1237,36 @@
     el.style.transform = "";
     setTimeout(function () { el.style.transition = ""; }, 220);
   }
+  // Uzun basma: elindeki karta ya da ortadaki karta yarım saniye basılı tutunca kart bilgisi açılır
+  var lp = null, lpAt = 0, lpFired = false;
+  function lpClear() { if (lp) { clearTimeout(lp.t); lp = null; } }
+  function lpStart(e, getCard) {
+    lpClear();
+    lp = { x: e.clientX, y: e.clientY, id: e.pointerId, t: setTimeout(function () {
+      var c = getCard(); lp = null;
+      if (!c || !S.state || !S.state.game) return;
+      lpAt = Date.now(); dragEndAt = Date.now(); lpFired = true;
+      if (drag && drag.el) { drag.el.classList.remove("dragging"); drag.el.style.transform = ""; }
+      drag = null;
+      S.info = { card: { color: c.color, type: c.type, value: c.value } };
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {}
+      render();
+    }, 480) };
+  }
+  // Basılı tutup bırakınca bu bırakma "dokunma" sayılmasın
+  document.addEventListener("pointerup", function () { if (lpFired) { lpFired = false; dragEndAt = lpAt = Date.now(); } }, true);
+  document.addEventListener("contextmenu", function (e) { if (e.target.closest(".ucard")) e.preventDefault(); });
   document.addEventListener("pointerdown", function (e) {
+    var top = e.target.closest(".felt .ucard");
+    if (top && S.state && S.state.game) { lpStart(e, function () { return S.state && S.state.game && S.state.game.top; }); return; }
     var el = e.target.closest(".hand .ucard[data-card]");
     if (!el || S.stowed || S.pick) { drag = null; return; }
-    drag = { el: el, i: +el.getAttribute("data-card"), x: e.clientX, y: e.clientY, on: false, id: e.pointerId };
+    var idx = +el.getAttribute("data-card");
+    drag = { el: el, i: idx, x: e.clientX, y: e.clientY, on: false, id: e.pointerId };
+    lpStart(e, function () { return myHand()[idx]; });
   });
   document.addEventListener("pointermove", function (e) {
+    if (lp && e.pointerId === lp.id && Math.abs(e.clientX - lp.x) + Math.abs(e.clientY - lp.y) > 10) lpClear();
     if (!drag || e.pointerId !== drag.id) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.on) {
@@ -1220,6 +1276,7 @@
     drag.el.style.transform = "translate(" + dx + "px," + dy + "px) scale(1.08)";
   });
   function dragEnd(e, cancel) {
+    if (lp && e.pointerId === lp.id) lpClear();
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag; drag = null;
     if (!d.on) return;
@@ -1229,7 +1286,10 @@
     var drop = null;
     if (!cancel && (e.clientY < top - 10 || e.clientY - d.y < -110)) {
       drop = dropInfo(d.el, e.clientX - d.x, e.clientY - d.y);
+      // Sunucunun (ya da alıştırmanın) kart uçuşu bizimkini tekrarlamasın: hamleden önce işaretle
+      if (c && !needsPick(c)) S.skipFlyUntil = Date.now() + 4000;
       ok = tryPlay(d.i);
+      if (!ok) S.skipFlyUntil = 0;
     }
     if (ok && c && !needsPick(c)) { if (d.el.isConnected) d.el.style.opacity = "0"; launchDrop(c, drop); }
     else if (ok && c) S.dropFly = drop; // renk ekranı kapanınca uçacak
@@ -1258,7 +1318,11 @@
   document.addEventListener("click", function (e) {
     var card = e.target.closest("[data-card]");
     if (card) { if (Date.now() - dragEndAt < 400) return; return tapCard(+card.getAttribute("data-card")); }
+    if (Date.now() - lpAt < 450) return; // uzun basma bilgiyi açtı, bırakma tıklama sayılmaz
     var el = e.target.closest("[data-act]");
+    var stop = e.target.closest("[data-stop]");
+    if (stop && el && el.contains(stop)) el = null; // pencerenin içi, arka planın "kapat"ı çalışmasın
+    if (!el && S.info && e.target.closest(".table") && !e.target.closest(".card-info")) { S.info = null; render(); return; }
     if (!el || el.disabled) return;
     var fn = ACTIONS[el.getAttribute("data-act")];
     if (fn) fn(el.getAttribute("data-arg"));

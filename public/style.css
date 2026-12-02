@@ -418,3 +418,30 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 .update-page { text-align: center; justify-content: center; }
 .update-page .lg { width: 220px; max-width: 70%; margin: 0 auto 20px; display: block; }
 .update-page .btn { display: inline-block; margin-top: 14px; text-decoration: none; }
+
+/* ---------- Oyun içi onay penceresi ve kart bilgisi (V99) ---------- */
+.ucard { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ask-wrap { position: fixed; inset: 0; z-index: 200; background: rgba(6,9,20,.72); display: flex; align-items: center; justify-content: center; padding: 20px; animation: askin .18s ease-out; }
+.ask { width: min(360px, 100%); background: #161B2E; border: 2px solid #F5C400; border-radius: 20px; padding: 22px 18px 18px; text-align: center; box-shadow: 0 16px 40px rgba(0,0,0,.55); animation: askpop .22s cubic-bezier(.2,1.4,.4,1); }
+.ask-logo { width: 46px; height: 46px; display: block; margin: 0 auto 8px; }
+.ask h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.ask .sub { margin: 0 0 16px; }
+.ask-btns { display: flex; gap: 10px; }
+.ask-btns .btn { flex: 1; margin: 0; }
+.ask-cancel { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+.ask-danger { background: #D93A75; color: #fff; }
+@keyframes askin { from { opacity: 0; } }
+@keyframes askpop { from { transform: scale(.85); opacity: 0; } }
+
+.card-info { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: min(94%, 360px); z-index: 40; display: flex; gap: 12px; align-items: flex-start;
+  background: rgba(22,27,46,.97); border: 2px solid rgba(255,255,255,.25); border-radius: 16px; padding: 12px 34px 12px 12px; box-shadow: 0 10px 28px rgba(0,0,0,.5); animation: askpop .2s ease-out; }
+.card-info.turn { animation: citurn 1s ease-in-out infinite; border-color: #F5C400; }
+@keyframes citurn { 0%,100% { box-shadow: 0 0 0 0 rgba(245,196,0,0), 0 10px 28px rgba(0,0,0,.5); border-color: #F5C400; } 50% { box-shadow: 0 0 0 4px rgba(245,196,0,.55), 0 10px 28px rgba(0,0,0,.5); border-color: #fff3a0; } }
+.ci-card { flex: 0 0 auto; }
+.ci-card .ucard { position: relative; }
+.ci-tx { flex: 1; min-width: 0; font-size: .88rem; line-height: 1.35; }
+.ci-tx b { display: block; font-size: 1.05rem; margin-bottom: 3px; }
+.ci-tx p { margin: 0 0 6px; color: #d8dcea; }
+.ci-pts { font-size: .78rem; color: #9aa3bd; }
+.ci-turn { display: inline-block; margin-left: 8px; background: #F5C400; color: #161B2E; font-weight: 900; font-size: .75rem; padding: 2px 8px; border-radius: 8px; }
+.ci-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: .9rem; padding: 0; }
