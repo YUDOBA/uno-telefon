@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V99";
+  var CLIENT_V = "V100";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -185,7 +185,14 @@
     if (S.view === "chat") S.seenChat = (s.chat || []).length;
     var info = { how: 1, rules: 1, cards: 1 };
     if (!info[S.screen]) S.screen = s.status === "lobby" ? "lobby" : "game";
+    var anim = null, oldPos = null;
+    if (S.drawPending && prev && prev.game && s.game && s.status === "playing") {
+      anim = prepDraw(prev.game.hand || [], s.game.hand || []);
+      if (anim) oldPos = handRects(prev.game.hand || []);
+    }
+    S.drawPending = null;
     render();
+    if (anim) runDraw(anim, oldPos);
   });
   socket.on("errorMsg", function (m) { toast(m); });
   socket.on("roomLost", function () {
@@ -200,7 +207,12 @@
     if (d.fromId === S.me.id && S.skipFlyUntil && Date.now() < S.skipFlyUntil) { S.skipFlyUntil = 0; return; }
     addFx({ kind: "play", pid: d.fromId, card: d.card, dur: 1600 });
   });
-  socket.on("cardDraw", function (d) { addFx({ kind: "draw", pid: d && d.toId, dur: 800 }); });
+  socket.on("cardDraw", function (d) {
+    // Kendi çektiğimiz kartlar: desteden çıkıp dönerek elimizdeki yerine oturur (state gelince başlar)
+    if (d && d.toId === S.me.id && S.screen === "game") { S.drawPending = { n: d.n || 1 }; return; }
+    addFx({ kind: "draw", pid: d && d.toId, dur: 800 });
+    if (d && d.n > 1) addFx({ kind: "plusn", pid: d.toId, n: d.n, dur: 1500 });
+  });
   // Göz: seçilen oyuncunun eli 5 saniye görünür
   socket.on("peek", function (d) {
     S.peek = d;
@@ -226,7 +238,7 @@
     render();
   }
   function resetRoundUi() {
-    S.info = null; S.picked = null; S.pick = null; S.stowed = false; }
+    S.info = null; S.incoming = null; S.drawPending = null; S.picked = null; S.pick = null; S.stowed = false; }
 
   // Sunucu yeni sürüme geçtiyse uygulama kendini yeniler
   function checkVersion(v) {
@@ -239,6 +251,93 @@
   }
 
   // ---------- Animasyonlar ----------
+  // ---------- Kart çekme animasyonu (kendi ekranımız) ----------
+  function sig(c) { return c.color + "|" + c.type + "|" + c.value; }
+  // Önceki ele göre yeni gelen kartların sıra numaraları
+  function prepDraw(oldHand, newHand) {
+    var cnt = {}; oldHand.forEach(function (c) { var k = sig(c); cnt[k] = (cnt[k] || 0) + 1; });
+    var idx = [];
+    newHand.forEach(function (c, i) { var k = sig(c); if (cnt[k] > 0) cnt[k]--; else idx.push(i); });
+    if (!idx.length) return null;
+    // Eldeki sıraya göre (soldan sağa) uçsunlar
+    var order = newHand.map(function (c, i) { return { c: c, i: i }; }).sort(handSort).map(function (x) { return x.i; });
+    idx.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    S.incoming = {}; idx.forEach(function (i) { S.incoming[i] = 1; });
+    return { idx: idx, cards: idx.map(function (i) { return newHand[i]; }) };
+  }
+  // Eldeki kartların ekrandaki yerleri (yer açma kayması için)
+  function handRects(hand) {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll(".hand .ucard[data-card]"), function (el) {
+      var c = hand[+el.getAttribute("data-card")]; if (!c) return;
+      var r = el.getBoundingClientRect(); out.push({ k: sig(c), x: r.left, y: r.top, used: false });
+    });
+    return out;
+  }
+  function runDraw(anim, oldPos) {
+    var hand = myHand();
+    // 1) Eldeki kartlar yeni kartlara yer açmak için kayar
+    if (oldPos && oldPos.length) {
+      Array.prototype.forEach.call(document.querySelectorAll(".hand .ucard[data-card]"), function (el) {
+        var i = +el.getAttribute("data-card"); if (S.incoming && S.incoming[i]) return;
+        var c = hand[i]; if (!c) return;
+        var o = null; for (var j = 0; j < oldPos.length; j++) if (!oldPos[j].used && oldPos[j].k === sig(c)) { o = oldPos[j]; o.used = true; break; }
+        if (!o) return;
+        var r = el.getBoundingClientRect(), dx = o.x - r.left, dy = o.y - r.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        el.style.transform = "translate(" + dx + "px," + dy + "px)";
+        el.getBoundingClientRect();
+        el.style.transition = "transform .35s ease";
+        el.style.transform = "";
+        setTimeout(function () { el.style.transition = ""; }, 400);
+      });
+    }
+    // 2) Kartlar desteden sırayla çıkar; büyük cezada toplam süre 2,5 saniyeyi geçmez
+    var n = anim.idx.length, FLY = 720;
+    var gapT = n > 1 ? Math.min(240, (2500 - FLY) / (n - 1)) : 0;
+    var pile = $(".pile button") || $(".pile");
+    var pr = pile ? pile.getBoundingClientRect() : { left: innerWidth - 60, top: 120, width: 50, height: 70 };
+    var counter = null;
+    if (n > 1) {
+      counter = document.createElement("div"); counter.className = "draw-count"; counter.textContent = n;
+      counter.style.left = (pr.left + pr.width / 2) + "px"; counter.style.top = (pr.top + pr.height / 2) + "px";
+      document.body.appendChild(counter);
+    }
+    anim.idx.forEach(function (idx, k) {
+      setTimeout(function () { flyOne(idx, anim.cards[k], pr); if (counter) { counter.textContent = n - k - 1; if (k === n - 1) setTimeout(function () { counter.remove(); }, 350); } }, k * gapT);
+    });
+    // Güvenlik: bir şey ters giderse kartlar görünür kalsın
+    var total = (n - 1) * gapT + FLY + 300;
+    setTimeout(function () { if (S.incoming) { S.incoming = null; document.querySelectorAll(".hand .ucard.incoming").forEach(function (el) { el.classList.remove("incoming"); }); } }, total + 400);
+  }
+  function flyOne(idx, card, pr) {
+    var el = document.querySelector('.hand .ucard[data-card="' + idx + '"]');
+    var land = function () {
+      if (S.incoming) delete S.incoming[idx];
+      var e2 = document.querySelector('.hand .ucard[data-card="' + idx + '"]');
+      if (e2) { e2.classList.remove("incoming"); e2.classList.add("landed"); setTimeout(function () { e2.classList.remove("landed"); }, 400); }
+    };
+    if (!el || !el.animate) return land();
+    var r = el.getBoundingClientRect();
+    var fly = document.createElement("div");
+    fly.className = "drawfly";
+    fly.style.width = r.width + "px"; fly.style.height = r.height + "px";
+    fly.style.left = r.left + "px"; fly.style.top = r.top + "px";
+    fly.innerHTML = '<div class="df-in"><div class="df-face df-back"><div class="cback"></div></div><div class="df-face df-front">' + cardHtml(card) + "</div></div>";
+    document.body.appendChild(fly);
+    var sx = pr.left + pr.width / 2 - (r.left + r.width / 2), sy = pr.top + pr.height / 2 - (r.top + r.height / 2);
+    var mx = sx * 0.45, my = sy * 0.45 - 40; // hafif yay çizerek gelsin
+    fly.animate([
+      { transform: "translate(" + sx + "px," + sy + "px) scale(.7)" },
+      { transform: "translate(" + mx + "px," + my + "px) scale(1.12)", offset: 0.55 },
+      { transform: "translate(0,0) scale(1)" }
+    ], { duration: 720, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" });
+    var inner = fly.firstChild;
+    var a = inner.animate([{ transform: "rotateY(180deg)" }, { transform: "rotateY(180deg)", offset: 0.2 }, { transform: "rotateY(0deg)", offset: 0.75 }, { transform: "rotateY(0deg)" }],
+      { duration: 720, easing: "ease-in-out", fill: "forwards" });
+    a.onfinish = function () { land(); fly.remove(); };
+  }
+
   function addFx(f) {
     f.start = Date.now();
     S.fx.push(f);
@@ -261,6 +360,7 @@
     var now = Date.now(), h = "";
     S.fx.forEach(function (f) {
       var p = f.from || seatPos(f.pid), delay = -(now - f.start);
+      if (f.kind === "plusn") { h += '<div class="plusn" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms">+' + f.n + "</div>"; return; }
       var inner = f.kind.indexOf("play") === 0 ? cardHtml(f.card) : '<div class="cback"></div>';
       if (f.mid) { h += '<div class="fly ' + f.kind + '" data-fx="' + f.start + '" style="' + dropStyle(f, now) + '">' + inner + "</div>"; return; }
       h += '<div class="fly ' + f.kind + '" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms">' + inner + "</div>";
@@ -546,7 +646,7 @@
     h += '<div class="hand-wrap"><div class="hand' + (S.stowed ? " stowed" : "") + '">';
     hand.forEach(function (it) {
       var ok = mine && canPlay(it.c, top, g.chosenColor, stack);
-      var cls = (mine ? (ok ? "ok" : "dim") : "") + (S.picked === it.i ? " picked" : "");
+      var cls = (mine ? (ok ? "ok" : "dim") : "") + (S.picked === it.i ? " picked" : "") + (S.incoming && S.incoming[it.i] ? " incoming" : "");
       h += cardHtml(it.c, cls, ' data-card="' + it.i + '"');
     });
     h += "</div></div>";

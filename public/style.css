@@ -445,3 +445,17 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 .ci-pts { font-size: .78rem; color: #9aa3bd; }
 .ci-turn { display: inline-block; margin-left: 8px; background: #F5C400; color: #161B2E; font-weight: 900; font-size: .75rem; padding: 2px 8px; border-radius: 8px; }
 .ci-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: .9rem; padding: 0; }
+
+/* ---------- Kart çekme animasyonu (V100) ---------- */
+.hand .ucard.incoming { opacity: 0; }
+.hand .ucard.landed { animation: landpop .35s ease-out; }
+@keyframes landpop { 0% { filter: brightness(1.6); } 100% { filter: none; } }
+.drawfly { position: fixed; z-index: 150; pointer-events: none; perspective: 700px; }
+.df-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateY(180deg); }
+.df-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.df-face .ucard, .df-face .cback { position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
+.df-back { transform: rotateY(180deg); }
+.draw-count { position: fixed; z-index: 160; transform: translate(-50%,-50%); min-width: 44px; height: 44px; padding: 0 8px; border-radius: 22px; background: #D93A75; color: #fff; font-weight: 900; font-size: 1.4rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #fff, 0 8px 18px rgba(0,0,0,.5); pointer-events: none; animation: cntpop .25s ease-out; }
+@keyframes cntpop { from { transform: translate(-50%,-50%) scale(.4); } }
+.plusn { position: absolute; z-index: 95; left: var(--sx); top: var(--sy); transform: translate(-50%,-50%); background: #D93A75; color: #fff; font-weight: 900; font-size: 1.3rem; padding: 2px 12px; border-radius: 14px; box-shadow: 0 0 0 2px #fff, 0 6px 14px rgba(0,0,0,.45); pointer-events: none; animation: plusn 1.5s ease-out forwards; }
+@keyframes plusn { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 0; } 15% { transform: translate(-50%,-50%) scale(1.25); opacity: 1; } 30% { transform: translate(-50%,-50%) scale(1); } 80% { opacity: 1; } 100% { transform: translate(-50%,-110%) scale(1); opacity: 0; } }
