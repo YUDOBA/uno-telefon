@@ -10,7 +10,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
-  background: radial-gradient(circle at top, #182744, #070b14 55%) fixed; color: var(--ink);
+  background: #070b14 radial-gradient(circle at top, #182744, #070b14 55%) no-repeat; color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%;
 }
@@ -574,3 +574,16 @@ button.notice { display: block; width: 100%; text-align: left; border: 0; font-f
 .lc-pt.p10 { background: #6C47D9; color: #fff; }
 .lc-pt.p20 { background: #F79A2E; color: #1a1000; }
 .lc-pt.p30 { background: #D93A75; color: #fff; }
+
+/* ---------- V109: lobi kaydırılır, düğmeler hep altta ---------- */
+html { background-color: #070b14; }
+.lobby .lb-scroll { display: flex; flex-direction: column; padding-bottom: 4px; }
+#app.branded .lobby .lb-scroll { padding-bottom: 4px; }
+.lobby .lb-scroll .players { flex: 1 0 auto; min-height: 0; overflow: visible; }
+.lobby .actions { margin-top: 8px; flex-shrink: 0; }
+.lobby .set-grid { gap: 6px 10px; }
+.lobby .seg button { padding: 8px 2px; }
+.lobby .set-grid select { padding: 10px 14px; }
+.lobby .lb-scroll { padding-bottom: 16px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); }
+#app.branded .lobby .lb-scroll { padding-bottom: 16px; }
+.lobby .actions { margin-top: 2px; }

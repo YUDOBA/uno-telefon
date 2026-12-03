@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V108";
+  var CLIENT_V = "V109";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -720,6 +720,7 @@
     if (!st) return '<div class="page"><p class="sub">Bağlanıyor…</p></div>';
     var isHost = st.hostId === S.me.id, held = st.held;
     var h = '<div class="page lobby"><h1>' + (held ? "Oyun duraklatıldı" : "Lobi") + "</h1>";
+    h += '<div class="scroll lb-scroll">';
     h += '<div class="panel code-box"><div class="code">' + esc(st.code) + '</div><p class="sub" style="margin:4px 0 0">Bu kodu arkadaşlarına söyle · ' +
       st.players.length + " / " + st.maxPlayers + " oyuncu</p>" +
       '<button class="btn btn-invite" data-act="invite">' + IC.share + "Davet et</button></div>";
@@ -757,6 +758,7 @@
     h += '</div><span>Ses</span><div class="seg">';
     [["on", "Açık"], ["off", "Kapalı"]].forEach(function (x) { h += '<button data-act="sound" data-arg="' + x[0] + '"' + ((soundOn() ? "on" : "off") === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>"; });
     h += "</div></div></div>";
+    h += "</div>"; // lb-scroll
 
     h += '<div class="actions">';
     if (isHost) {
