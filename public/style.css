@@ -554,3 +554,14 @@ button.notice { display: block; width: 100%; text-align: left; border: 0; font-f
 .confetti i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation-name: confall; animation-timing-function: linear; animation-fill-mode: both; }
 @keyframes confall { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(112vh) rotate(720deg); } }
 .dir-pop { top: calc(50% + 92px) !important; }
+
+/* ---------- Yatay ekran uyarısı (V106): telefon yan çevrilince ---------- */
+#rotate { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  #rotate { display: flex; position: fixed; inset: 0; z-index: 9999; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    background: radial-gradient(circle at 50% 40%, #1d2340 0%, #0b1220 70%); color: #fff; touch-action: none; }
+  #rotate .rt-ph { width: 54px; height: 86px; display: block; margin: 0 auto 14px; animation: rtturn 2.4s ease-in-out infinite; }
+  #rotate .rt-t { margin: 0; font-size: 1.5rem; font-weight: 900; color: #F79A2E; }
+  #rotate .rt-s { margin: 6px 0 0; font-size: .95rem; opacity: .85; }
+}
+@keyframes rtturn { 0%, 20% { transform: rotate(-90deg); } 45%, 80% { transform: rotate(0); } 100% { transform: rotate(-90deg); } }
