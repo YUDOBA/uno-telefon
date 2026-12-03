@@ -10,7 +10,7 @@ const R = require("./src/rules");
 const E = require("./src/engine");
 const B = require("./src/bots");
 
-const VERSION = "V103";
+const VERSION = "V104";
 const PORT = process.env.PORT || 3000;
 const STORE = path.join(__dirname, "rooms-v85.json");
 const EMPTY_CLOSE_MS = 45000;
@@ -166,13 +166,16 @@ function emitRoom(room) {
 function holdFor(room, fx) {
   let extra = 0;
   fx.events.forEach(([name, data]) => {
-    if (name === "cardFly" && data && data.card && data.card.type !== "number") extra = Math.max(extra, 1500);
+    if (name === "special" && data) {
+      const big = ["mirror", "bomb", "gift", "swap", "shuffle", "custom"].includes(data.type);
+      extra = Math.max(extra, big ? 2600 : 1900); // özel kart animasyonu bitsin
+    }
     if (name === "cardDraw" && data) {
       const human = room.players.some((p) => p.id === data.toId && !p.isBot);
       if (human) extra = Math.max(extra, 900 + Math.min(1800, Math.max(0, data.n - 1) * 240));
       else if (data.n > 1) extra = Math.max(extra, 1500);
     }
-    if (name === "bombBoom") extra = Math.max(extra, 2000);
+    if (name === "bombBoom") extra = Math.max(extra, 2800);
   });
   if (extra) room._holdUntil = Math.max(room._holdUntil || 0, Date.now() + extra);
 }

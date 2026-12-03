@@ -212,6 +212,7 @@ function play(room, pid, opts, fx) {
   const map = {};
   const colTxt = card.color === "black" ? " Renk: " + R.COLOR_TR[g.chosenColor] + "." : "";
 
+  const spx = {}; // özel kart animasyonu için ek bilgi (Kalkan/Ayna)
   switch (card.type) {
     case "draw2":
       if (g.stackKind !== "draw2") g.penChain = [];
@@ -303,6 +304,7 @@ function play(room, pid, opts, fx) {
       if (back) {
         // Ayna: cezanın tamamı cezayı atana döner
         chainAdd(g, pid, card, penAmt, "mirror");
+        spx.kind = "back"; spx.to = src; spx.n = penAmt;
         g.drawQueue = [{ playerId: src, left: penAmt }].concat(restQ);
         g.stackKind = "mirror"; g.penaltyBy = pid;
         if (!restQ.length) g.afterDrawTo = src;
@@ -313,7 +315,9 @@ function play(room, pid, opts, fx) {
         // Bomba bendeyken: Kalkan söker, Ayna atana geri yollar
         const bombBy = g.bomb.by;
         g.currentId = nxt;
+        spx.kind = "defuse";
         if (card.type === "mirror" && bombBy !== pid && g.hands[bombBy]) {
+          spx.kind = "bombBack"; spx.to = bombBy;
           g.bomb = { target: bombBy, by: pid, left: 2, wasActor: false };
           map[bombBy] = "Ayna! Bomba sana döndü. 2. sıranda patlayacak.";
           setNotice(g, by + " Ayna attı: bomba " + nameOf(room, bombBy) + " oyuncusuna döndü!" + colTxt + missTxt, map);
@@ -323,6 +327,7 @@ function play(room, pid, opts, fx) {
         }
       } else if (wasPen) {
         // Kalkan (ya da geri dönemeyen Ayna): ceza silinir
+        spx.kind = "cancel"; spx.n = penAmt;
         g.drawQueue = restQ;
         if (restQ.length) { g.stackKind = prevKind; g.currentId = restQ[0].playerId; }
         else { g.afterDrawTo = null; g.currentId = nxt; g.penChain = []; }
@@ -360,6 +365,20 @@ function play(room, pid, opts, fx) {
       setNotice(g, by + " " + R.cardLabel(card) + " attı." + missTxt, map);
   }
   g._lc = null;
+  // Özel kart animasyonu: herkes kimden kime ne olduğunu görsün
+  if (card.type !== "number") {
+    const sp = { type: card.type, by: pid, color: g.chosenColor };
+    if (card.type === "draw2" || card.type === "wild4" || card.type === "wdraw2") { sp.to = nxt; sp.n = g.plusStack; }
+    else if (card.type === "wtarget2") { sp.to = opts.targetId; sp.n = 2; }
+    else if (card.type === "custom") sp.tos = (queue || []).map((q) => ({ id: q.playerId, n: q.left }));
+    else if (card.type === "skip") sp.to = nxt;
+    else if (card.type === "wskip2") sp.tos = [{ id: nxt }, { id: nextSeat(room, pid, 2) }].filter((x) => x.id !== pid);
+    else if (["swap", "eye", "bomb"].includes(card.type)) sp.to = opts.targetId;
+    else if (card.type === "gift" && gift) sp.to = opts.targetId;
+    else if (card.type === "shuffle") sp.tos = room.players.map((p) => ({ id: p.id }));
+    Object.assign(sp, spx);
+    fx.events.push(["special", sp]);
+  }
   bombCheck(room, fx);
   if (fx.reshuffled) noteReshuffle(g);
   return null;

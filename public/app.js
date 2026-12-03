@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V103";
+  var CLIENT_V = "V104";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -181,6 +181,7 @@
     }
     if (s.status !== "winnerShow") S.endView = null;
     if (prev && prev.status !== s.status && s.status === "playing") S.view = "table";
+    if (prev && prev.status === "playing" && s.status === "winnerShow") setTimeout(confetti, 200);
     if (!s.game || s.status !== "playing") { S.pick = null; S.picked = null; }
     if (S.view === "chat") S.seenChat = (s.chat || []).length;
     var info = { how: 1, rules: 1, cards: 1 };
@@ -220,7 +221,13 @@
     render();
     setTimeout(function () { if (S.peek === mine) { S.peek = null; render(); } }, 5000);
   });
+  socket.on("special", function (d) { if (d && S.state && S.screen === "game") playSpecial(d); });
   socket.on("bombBoom", function (d) {
+    if (d && S.screen === "game" && animMode() !== "sade") {
+      var st = animStart(2400);
+      addFx({ kind: "boom", pid: d.playerId, start: st, dur: 2400 });
+      setTimeout(function () { var t = $(".table"); if (t) { t.classList.add("shake"); setTimeout(function () { var t2 = $(".table"); if (t2) t2.classList.remove("shake"); }, 600); } }, Math.max(0, st - Date.now() + 150));
+    }
     toast("Bomba patladı! " + (d.playerId === S.me.id ? "Sana" : d.name + " oyuncusuna") + " 3 kart ceza.", true);
     try { if (navigator.vibrate) navigator.vibrate([200, 80, 200]); } catch (e) {}
   });
@@ -339,10 +346,71 @@
   }
 
   function addFx(f) {
-    f.start = Date.now();
+    if (!f.start) f.start = Date.now();
     S.fx.push(f);
     paintFx();
-    setTimeout(function () { S.fx = S.fx.filter(function (x) { return x !== f; }); paintFx(); }, f.dur + 50);
+    setTimeout(function () { S.fx = S.fx.filter(function (x) { return x !== f; }); paintFx(); }, Math.max(0, f.start - Date.now()) + f.dur + 50);
+  }
+
+  // ---------- Özel kart animasyonları ----------
+  function animMode() { return LS.get("yd_anim", "full"); }
+  // Animasyonlar sıraya girer; çok birikirse beklemeden başlar (oyun geride kalmasın)
+  function animStart(dur) {
+    var now = Date.now(), st = Math.max(now, S.animUntil || 0);
+    if (st - now > 3500) st = now;
+    S.animUntil = st + dur;
+    return st;
+  }
+  var SP_NAME = { draw2: "+2", wild4: "Joker +4", wdraw2: "Joker +2", wtarget2: "Hedef +2", custom: "Özel Joker 8", skip: "Atla", wskip2: "Çift Atla",
+    reverse: "Ters", wild: "Joker", swap: "El Değiş", shuffle: "El Karıştır", shield: "Kalkan", mirror: "Ayna", eye: "Göz", bomb: "Bomba", gift: "Hediye" };
+  var SP_BIG = { mirror: 1, bomb: 1, gift: 1, swap: 1, shuffle: 1, custom: 1 };
+  function pname(id) { var p = player(id); return p ? (id === S.me.id ? "Sen" : p.name) : "?"; }
+  function playSpecial(d) {
+    var sade = animMode() === "sade";
+    var big = SP_BIG[d.type] || d.kind === "back" || d.kind === "bombBack";
+    var dur = sade ? 1100 : (big ? 2300 : 1500), st = animStart(dur);
+    var title = SP_NAME[d.type] || "";
+    if (d.kind === "cancel") title += "! Ceza silindi";
+    else if (d.kind === "defuse") title += "! Bomba söküldü";
+    else if (d.kind === "back") title += "! Ceza geri döndü";
+    else if (d.kind === "bombBack") title += "! Bomba geri döndü";
+    var sub = pname(d.by) + (d.to ? " → " + pname(d.to) : "");
+    var black = { wild: 1, wild4: 1, wdraw2: 1, wtarget2: 1, custom: 1, wskip2: 1, swap: 1, shuffle: 1, mirror: 1, bomb: 1 };
+    addFx({ kind: "spb", text: title, sub: sub, color: d.color, black: !!black[d.type], start: st, dur: dur });
+    if (sade) return;
+    var at = function (ms) { return st + ms; };
+    if (black[d.type] && !d.kind) addFx({ kind: "wave", color: d.color, start: at(150), dur: 1100 });
+    var stamp = function (to, n, ms) { addFx({ kind: "stamp", pid: to, text: "+" + n, start: at(ms), dur: 1300 }); addFx({ kind: "ring", pid: to, start: at(ms + 650), dur: 700 }); };
+    var icon = function (to, ic, ms, cls) { addFx({ kind: "seatfx", pid: to, ic: ic, cls: cls || "", start: at(ms), dur: 1300 }); };
+    var travel = function (from, to, html, ms, len) { addFx({ kind: "travel", a: from, b: to, html: html, start: at(ms), dur: len || 1100 }); };
+    switch (d.type) {
+      case "draw2": case "wild4": case "wdraw2": case "wtarget2": if (d.to) stamp(d.to, d.n || 2, 300); break;
+      case "custom": (d.tos || []).forEach(function (x, i) { stamp(x.id, x.n, 300 + i * 220); }); break;
+      case "skip": if (d.to) icon(d.to, IC.skip, 300, "no"); break;
+      case "wskip2": (d.tos || []).forEach(function (x, i) { icon(x.id, IC.skip, 300 + i * 200, "no"); }); break;
+      case "eye": if (d.to) icon(d.to, IC.eye, 300, "eye"); break;
+      case "bomb": if (d.to) travel(d.by, d.to, IC.bomb, 300, 1200); break;
+      case "gift": if (d.to) { travel(d.by, d.to, IC.gift, 300, 1200); icon(d.to, IC.gift, 1450, "gift"); } break;
+      case "swap": if (d.to) { travel(d.by, d.to, '<div class="cback"></div>', 300, 1200); travel(d.to, d.by, '<div class="cback"></div>', 300, 1200); } break;
+      case "shuffle": (d.tos || []).forEach(function (x) { travel(x.id, "_c", '<div class="cback"></div>', 250, 700); travel("_c", x.id, '<div class="cback"></div>', 1050, 700); }); break;
+      case "shield": icon(d.by, IC.shield, 300, "shield"); break;
+      case "mirror":
+        if (d.kind === "back" && d.to) { icon(d.by, IC.mirror, 200, "mirror"); travel(d.by, d.to, '<b class="tv-n">+' + d.n + "</b>", 650, 1100); addFx({ kind: "ring", pid: d.to, start: at(1700), dur: 700 }); }
+        else if (d.kind === "bombBack" && d.to) { icon(d.by, IC.mirror, 200, "mirror"); travel(d.by, d.to, IC.bomb, 650, 1100); }
+        else icon(d.by, IC.mirror, 300, "mirror");
+        break;
+    }
+  }
+  // Tur sonu: kazanana Dapai renklerinde konfeti
+  function confetti() {
+    if (animMode() === "sade") return;
+    var cols = ["#F79A2E", "#D93A75", "#1BB3BF", "#6C47D9", "#F5C400"], h = "";
+    for (var i = 0; i < 46; i++) {
+      h += '<i style="left:' + (Math.random() * 100).toFixed(1) + "%;background:" + cols[i % cols.length] + ";animation-delay:" + (Math.random() * 600).toFixed(0) + "ms;animation-duration:" + (1800 + Math.random() * 1200).toFixed(0) + "ms;transform:rotate(" + (Math.random() * 360).toFixed(0) + 'deg)"></i>';
+    }
+    var c = document.createElement("div"); c.className = "confetti"; c.innerHTML = h;
+    document.body.appendChild(c);
+    setTimeout(function () { c.remove(); }, 3400);
   }
   function seatPos(pid) {
     var st = S.state; if (!st) return { x: 50, y: 50 };
@@ -360,6 +428,20 @@
     var now = Date.now(), h = "";
     S.fx.forEach(function (f) {
       var p = f.from || seatPos(f.pid), delay = -(now - f.start);
+      if (f.kind === "spb") {
+        h += '<div class="spb' + (f.black ? " blk" : "") + '" style="--c:var(--' + (f.color || "red") + ");animation-delay:" + delay + "ms;animation-duration:" + f.dur + 'ms"><b>' + esc(f.text) + "</b><small>" + esc(f.sub) + "</small></div>";
+        return;
+      }
+      if (f.kind === "wave") { h += '<div class="wave" style="--c:var(--' + (f.color || "red") + ");animation-delay:" + delay + 'ms"></div>'; return; }
+      if (f.kind === "stamp") { h += '<div class="stamp" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms">' + esc(f.text) + "</div>"; return; }
+      if (f.kind === "ring") { h += '<div class="hitring" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms"></div>'; return; }
+      if (f.kind === "seatfx") { h += '<div class="seatfx ' + f.cls + '" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms">' + f.ic + "</div>"; return; }
+      if (f.kind === "boom") { h += '<div class="boom" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms"><i></i><i></i><i></i><b>+3</b></div>'; return; }
+      if (f.kind === "travel") {
+        var A = f.a === "_c" ? { x: 50, y: 50 } : seatPos(f.a), Bp = f.b === "_c" ? { x: 50, y: 50 } : seatPos(f.b);
+        h += '<div class="travel" style="--ax:' + A.x + "%;--ay:" + A.y + "%;--bx:" + Bp.x + "%;--by:" + Bp.y + "%;animation-delay:" + delay + "ms;animation-duration:" + f.dur + 'ms">' + f.html + "</div>";
+        return;
+      }
       if (f.kind === "plusn") { h += '<div class="plusn" style="--sx:' + p.x + "%;--sy:" + p.y + "%;animation-delay:" + delay + 'ms">+' + f.n + "</div>"; return; }
       var inner = f.kind.indexOf("play") === 0 ? cardHtml(f.card) : '<div class="cback"></div>';
       if (f.mid) { h += '<div class="fly ' + f.kind + '" data-fx="' + f.start + '" style="' + dropStyle(f, now) + '">' + inner + "</div>"; return; }
@@ -578,6 +660,8 @@
     h += '</div><span>Hız</span><div class="seg' + (isHost ? "" : " ro") + '">';
     var sp = { calm: "Sakin", normal: "Normal", fast: "Hızlı" };
     ["calm", "normal", "fast"].forEach(function (k) { h += '<button data-act="speed" data-arg="' + k + '"' + ((st.speed || "normal") === k ? ' class="on"' : "") + ">" + sp[k] + "</button>"; });
+    h += '</div><span>Animasyon</span><div class="seg">';
+    [["full", "Tam"], ["sade", "Sade"]].forEach(function (x) { h += '<button data-act="anim" data-arg="' + x[0] + '"' + (animMode() === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>"; });
     h += "</div></div></div>";
 
     h += '<div class="actions">';
@@ -644,7 +728,7 @@
     st.seats.forEach(function (id) {
       var p = player(id); if (!p) return;
       var pos = seatPos(id), on = g.actorId === id;
-      var cls = "seat" + (on ? (pen ? " pen" : " turn") : "") + (!p.connected && !p.isBot ? " off" : "");
+      var cls = "seat" + (on ? (pen ? " pen" : " turn") : "") + (!p.connected && !p.isBot ? " off" : "") + (p.cardCount === 1 ? " last1" : "");
       var backs = ""; for (var k = 0; k < Math.min(p.cardCount, 8); k++) backs += "<i></i>";
       h += '<div class="' + cls + '" style="left:' + pos.x + "%;top:" + pos.y + '%"><div class="nm">' + esc(p.name) + (id === S.me.id ? " (sen)" : "") + "</div>" +
         '<div class="bk">' + backs + '</div><div class="ct">' + p.cardCount + " kart</div>" + (p.saidUno ? '<div class="ydtag">DAPAI!</div>' : "") +
@@ -1263,6 +1347,7 @@
       if (a[0] === "maxPlayers") d.maxPlayers = Math.max(2, Math.min(8, st.maxPlayers + +a[1]));
       socket.emit("settings", d);
     },
+    anim: function (k) { LS.set("yd_anim", k); render(); },
     speed: function (k) { if (S.state.hostId === S.me.id) socket.emit("settings", { speed: k }); },
     log: function () { S.showLog = true; render(); },
     logClose: function () { S.showLog = false; render(); },
