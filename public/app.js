@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V110";
+  var CLIENT_V = "V111";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -313,6 +313,8 @@
     var gapT = n > 1 ? Math.min(240, (2500 - FLY) / (n - 1)) : 0;
     var pile = $(".pile button") || $(".pile");
     var pr = pile ? pile.getBoundingClientRect() : { left: innerWidth - 60, top: 120, width: 50, height: 70 };
+    if (S.drawFrom && Date.now() < S.drawFrom.until) pr = S.drawFrom.r;
+    S.drawFrom = null;
     var counter = null;
     if (n > 1) {
       counter = document.createElement("div"); counter.className = "draw-count"; counter.textContent = n;
@@ -903,7 +905,7 @@
     });
     var def = myHand().filter(function (c) { return canPlay(c, g.top, g.chosenColor, g.stackKind); }).map(function (c) { return CARD_INFO[c.type] ? CARD_INFO[c.type].name : ""; });
     def = def.filter(function (x, i) { return x && def.indexOf(x) === i; });
-    h += '<div class="pc-foot">Desteye dokun, <b>' + (g.penaltyLeft || 0) + " kartı</b> çek" + (def.length ? " ya da elindeki <b>" + def.join(", ") + "</b> kartını at" : "") + ".</div>";
+    h += '<div class="pc-foot">Desteye dokun ya da eline sürükle, <b>' + (g.penaltyLeft || 0) + " kartı</b> çek" + (def.length ? " ya da elindeki <b>" + def.join(", ") + "</b> kartını at" : "") + ".</div>";
     return h + "</div>";
   }
   function peekOverlay() {
@@ -1092,7 +1094,7 @@
       '<p class="sub">Sarı çerçeveli kartlar o an atılabilir, soluk kartlar atılamaz. İstersen kartı parmağınla <b>yukarı, masaya doğru kaydırarak</b> da atabilirsin. Siyah kartlarda renk seçme ekranı açılır. Yeni çektiğin kartların köşesinde sarı <b>YENİ</b> etiketi olur.</p>');
     h += RS(5, "Kart çekmek ve ceza",
       '<div class="flow"><span class="pilecard">Kart<br>çek</span>' + arrow() + '<span class="pill">1 kart</span>' + arrow() + '<span class="pill ok">At</span><span class="or">ya da</span><span class="pill">Pas</span></div>' +
-      '<div class="flow" style="margin-top:8px"><span class="pilecard pen">Ceza<br>çek<br>+4</span><span class="cap" style="flex:1;min-width:150px">Ceza gelince deste maviye döner ve yanıp söner. <b>Desteye dokununca</b> cezanın tamamı çekilir.</span></div>' +
+      '<div class="flow" style="margin-top:8px"><span class="pilecard pen">Ceza<br>çek<br>+4</span><span class="cap" style="flex:1;min-width:150px">Ceza gelince deste maviye döner ve yanıp söner. <b>Desteye dokununca</b> ya da kartı eline sürükleyince cezanın tamamı çekilir.</span></div>' +
       '<p class="sub">Cezasız sırada 1 kart çekersin; sıra kendiliğinden geçmez, ya atarsın ya da Pas dersin.</p>');
     h += RS(6, "Elini gizle",
       '<div class="steps loose"><div><span class="fan">' + mini(N("blue", 2)) + mini(N("red", 6)) + mini(K("black", "wild")) + '</span><span class="cap">Açık</span></div>' +
@@ -1139,7 +1141,7 @@
       '<div>' + mini(N("green", 2), "no") + '<span class="cap">Uymuyor</span></div></div></div>' +
       '<p class="sub">Atla, Ters ve +2 ise aynı renge ya da aynı türdeki karta atılır.</p>');
     h += RS(4, "Kart çekmek ve Pas",
-      '<div class="flow"><span class="pill">Desteye dokun</span>' + arrow() + '<span class="pill">1 kart çek</span>' + arrow() + '<span class="pill ok">At ya da Pas</span></div>' +
+      '<div class="flow"><span class="pill">Desteye dokun ya da kartı eline sürükle</span>' + arrow() + '<span class="pill">1 kart çek</span>' + arrow() + '<span class="pill ok">At ya da Pas</span></div>' +
       '<p class="sub">Atacak kartın olsa bile çekebilirsin. Cezasız sırada en fazla <b>1 kart</b> çekilir; sıra kendiliğinden geçmez.</p>');
     h += RS(5, "Ceza kartları",
       '<div class="flow">' + mini(K("blue", "draw2")) + '<span class="cap">gelince sıradaki oyuncu ya:</span></div>' +
@@ -1210,7 +1212,7 @@
     { say: "Dapai'ye hoş geldin! Ece ve Can adlı iki botla kısa bir el oynayacağız. Her adımda ne yapacağını burada yazacağım.", next: true },
     { say: "Alttakiler senin kartların. Amaç, elindeki kartları herkesten önce bitirmek.", hl: ".hand", next: true },
     { say: "Ortadaki kart Turuncu 5. Üstüne aynı renk ya da aynı sayı atılır. Elinde uyan kart yok.", hl: ".felt .ucard", next: true },
-    { say: "Uyan kartın yoksa yanıp sönen desteye dokun ve 1 kart çek.", hl: ".pile button", want: "draw", hint: "Yanıp sönen desteye dokun." },
+    { say: "Uyan kartın yoksa yanıp sönen desteye dokun ya da desteden bir kartı eline sürükle: 1 kart çekersin.", hl: ".pile button", want: "draw", hint: "Yanıp sönen desteye dokun ya da kartı eline sürükle." },
     { say: "Yeni gelen kart YENİ yazısıyla görünür. Turuncu 7 uyuyor! Kartı masaya doğru yukarı kaydır ya da iki kez dokun. (Uymasaydı Pas'a basardın.)", want: "play", card: TK.r7, hint: "Turuncu 7'yi at." },
     { say: "Can, Hedef +2 ile seni seçti! Ceza varken kart atılmaz. Yanıp sönen \"Ceza çek\" destesine dokun.", hl: ".pile button", want: "draw", hint: "Önce cezayı çek: desteye dokun." },
     { say: "Cezayı çektin; ceza çeken sonra kendisi oynar. Renk Turkuaz ve elinde turkuaz yok. Ama Joker her zaman atılır: Jokeri at, Mor'u seç.", want: "play", card: TK.joker, color: "blue", hint: "Jokeri at." },
@@ -1695,6 +1697,51 @@
   document.addEventListener("pointerup", function (e) { dragEnd(e, false); });
   document.addEventListener("pointercancel", function (e) { dragEnd(e, true); });
 
+  // ---------- Desteden sürükleyerek kart çekme (V111) ----------
+  // Desteye basıp kartı aşağıya, eline sürükleyip bırakınca çekilir; başka yere bırakılırsa desteye döner.
+  var pdrag = null;
+  document.addEventListener("pointerdown", function (e) {
+    var b = e.target.closest(".pile button.go");
+    if (!b || b.disabled || S.pick || S.stowed) { pdrag = null; return; }
+    pdrag = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, r: b.getBoundingClientRect(), ghost: null };
+  });
+  document.addEventListener("pointermove", function (e) {
+    var d = pdrag; if (!d || e.pointerId !== d.id) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dx) + Math.abs(dy) < 12) return;
+      d.on = true;
+      var g = S.state && S.state.game, n = g && g.isPenalty ? (g.penaltyLeft || 0) : 0;
+      var gh = document.createElement("div"); gh.className = "pdrag";
+      gh.style.left = d.r.left + "px"; gh.style.top = d.r.top + "px"; gh.style.width = d.r.width + "px"; gh.style.height = d.r.height + "px";
+      gh.innerHTML = '<div class="cback"></div>' + (n > 1 ? '<b class="pd-n">+' + n + "</b>" : "");
+      document.body.appendChild(gh); d.ghost = gh;
+      var w = $(".hand-wrap"); if (w) w.classList.add("drop-zone");
+    }
+    var w2 = $(".hand-wrap"), over = w2 && e.clientY > w2.getBoundingClientRect().top - 40;
+    if (w2) w2.classList.toggle("drop-hot", !!over);
+    d.ghost.style.transform = "translate(" + dx + "px," + dy + "px) rotate(" + Math.max(-12, Math.min(12, dx / 12)) + "deg) scale(" + (over ? 1.12 : 1.05) + ")";
+  });
+  function pdragEnd(e, cancel) {
+    var d = pdrag; if (!d || e.pointerId !== d.id) return;
+    pdrag = null;
+    if (!d.on) return;
+    dragEndAt = Date.now();
+    var w = $(".hand-wrap"); if (w) w.classList.remove("drop-zone", "drop-hot");
+    var gh = d.ghost, gr = gh.getBoundingClientRect();
+    var ok = !cancel && w && e.clientY > w.getBoundingClientRect().top - 40 && isMyTurn();
+    if (ok) {
+      S.drawFrom = { r: { left: gr.left, top: gr.top, width: gr.width, height: gr.height }, until: Date.now() + 3000 };
+      gh.remove();
+      ACTIONS.draw();
+    } else {
+      gh.style.transition = "transform .25s ease"; gh.style.transform = "";
+      setTimeout(function () { gh.remove(); }, 260);
+    }
+  }
+  document.addEventListener("pointerup", function (e) { pdragEnd(e, false); });
+  document.addEventListener("pointercancel", function (e) { pdragEnd(e, true); });
+
   document.addEventListener("click", function (e) {
     var card = e.target.closest("[data-card]");
     if (card) { if (Date.now() - dragEndAt < 400) return; return tapCard(+card.getAttribute("data-card")); }
@@ -1704,6 +1751,7 @@
     if (stop && el && el.contains(stop)) el = null; // pencerenin içi, arka planın "kapat"ı çalışmasın
     if (!el && S.info && e.target.closest(".table") && !e.target.closest(".card-info")) { S.info = null; render(); return; }
     if (!el || el.disabled) return;
+    if (el.getAttribute("data-act") === "draw" && Date.now() - dragEndAt < 400) return;
     var fn = ACTIONS[el.getAttribute("data-act")];
     if (fn) fn(el.getAttribute("data-arg"));
   });

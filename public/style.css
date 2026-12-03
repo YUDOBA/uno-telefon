@@ -587,3 +587,11 @@ html { background-color: #070b14; }
 .lobby .lb-scroll { padding-bottom: 16px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); }
 #app.branded .lobby .lb-scroll { padding-bottom: 16px; }
 .lobby .actions { margin-top: 2px; }
+
+/* ---------- Desteden sürükleyerek çekme (V111) ---------- */
+.pile button { touch-action: none; }
+.pdrag { position: fixed; z-index: 160; pointer-events: none; border-radius: 10px; box-shadow: 0 12px 26px rgba(0,0,0,.55); transform-origin: 50% 50%; }
+.pdrag .cback { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.pdrag .pd-n { position: absolute; right: -10px; top: -10px; background: #D93A75; color: #fff; font-weight: 900; font-size: .95rem; padding: 2px 8px; border-radius: 10px; box-shadow: 0 0 0 2px #fff; }
+.hand-wrap.drop-zone::before { content: ""; position: absolute; inset: -40px 4px 0; border-radius: 18px; border: 2px dashed rgba(244,226,122,.45); background: rgba(244,226,122,.05); pointer-events: none; transition: background .15s, border-color .15s; }
+.hand-wrap.drop-hot::before { border-color: #F4E27A; background: rgba(244,226,122,.16); box-shadow: 0 0 24px rgba(244,226,122,.35) inset; }
