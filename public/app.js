@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V104";
+  var CLIENT_V = "V105";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -532,7 +532,7 @@
     Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el && keep[id] != null) el.value = keep[id]; });
     if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
     if (S.ask) app.insertAdjacentHTML("beforeend", askHtml());
-    if (S.screen === "game" && S.state && S.state.game && S.state.status === "playing") drawDir();
+    if (S.screen === "game" && S.state && S.state.game && S.state.status === "playing") { drawDir(); watchTable(); }
     if (S.info && S.screen === "game" && S.state && S.state.game) { var tb = $(".table"); if (tb) tb.insertAdjacentHTML("beforeend", infoHtml()); }
     if (S.screen === "game" && S.state && S.state.status === "playing" && S.state.game) {
       var gg = S.state.game;
@@ -1412,6 +1412,18 @@
   };
 
   // Masada oyunun dönüş yönünü gösteren oklar (Ters atılınca parlayıp yön değiştirir)
+  // Masa boyu değişince (kart eli yerleşince, telefon dönünce) okları yeniden çiz
+  var tableRO = null, tableEl = null;
+  function watchTable() {
+    var t = $(".table"); if (!t || t === tableEl || typeof ResizeObserver === "undefined") return;
+    if (tableRO) tableRO.disconnect();
+    tableEl = t;
+    tableRO = new ResizeObserver(function () {
+      var r = $(".dir-ring", tableEl);
+      if (!r || +r.getAttribute("width") !== tableEl.clientWidth || +r.getAttribute("height") !== tableEl.clientHeight) drawDir();
+    });
+    tableRO.observe(t);
+  }
   function drawDir() {
     var t = $(".table"), st = S.state; if (!t || !st || !st.game) return;
     var W = t.clientWidth, Hh = t.clientHeight, n = (st.seats || []).length;
@@ -1436,6 +1448,7 @@
     var old = $(".dir-ring", t); if (old) old.remove();
     t.insertAdjacentHTML("afterbegin", svg);
     // Yön değişince ortada kısa bir yazı
+    var oldPop = $(".dir-pop", t); if (oldPop) oldPop.remove();
     if (flash) t.insertAdjacentHTML("beforeend", '<div class="dir-pop" style="animation-delay:-' + since + 'ms">Yön değişti!</div>');
   }
   // Oyunun kendi tasarımında onay penceresi (sistem penceresi yerine)
