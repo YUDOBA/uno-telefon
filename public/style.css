@@ -565,3 +565,12 @@ button.notice { display: block; width: 100%; text-align: left; border: 0; font-f
   #rotate .rt-s { margin: 6px 0 0; font-size: .95rem; opacity: .85; }
 }
 @keyframes rtturn { 0%, 20% { transform: rotate(-90deg); } 45%, 80% { transform: rotate(0); } 100% { transform: rotate(-90deg); } }
+
+/* ---------- Tur sonu kart puan etiketleri (V107) ---------- */
+.lc-legend { margin: -2px 0 2px; font-size: .78rem; color: var(--muted); }
+.lc-cards { gap: 6px 4px; }
+.lc-card { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+.lc-pt { font-style: normal; font-size: .72rem; font-weight: 900; line-height: 1; min-width: 26px; text-align: center; padding: 3px 6px; border-radius: 999px; background: #3a4260; color: #e8ecf8; }
+.lc-pt.p10 { background: #6C47D9; color: #fff; }
+.lc-pt.p20 { background: #F79A2E; color: #1a1000; }
+.lc-pt.p30 { background: #D93A75; color: #fff; }

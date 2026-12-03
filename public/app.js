@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V106";
+  var CLIENT_V = "V107";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -892,16 +892,24 @@
     return h + "</table>";
   }
 
+  // Kartın tur sonu ceza puanı (sunucudaki puan tablosuyla aynı: CARD_INFO.pts)
+  function cardPts(c) {
+    if (c.type === "number") return 5;
+    var inf = CARD_INFO[c.type]; return inf && inf.pts != null ? inf.pts : 10;
+  }
   // Tur sonunda her oyuncunun elinde kalan kartlar
   function leftCards() {
     var st = S.state, left = st.leftHands; if (!left) return "";
     var rows = st.players.filter(function (p) { return left[p.id] && left[p.id].length; })
       .sort(function (a, b) { return (st.lastRoundPts[b.id] || 0) - (st.lastRoundPts[a.id] || 0); });
     if (!rows.length) return "";
-    var h = '<div class="panel left-cards"><p class="sub">Elde kalan kartlar</p>';
+    var h = '<div class="panel left-cards"><p class="sub">Elde kalan kartlar</p><p class="lc-legend">Sayı kartları 5, özel kartlar 10–30 puan. Az puan iyidir.</p>';
     rows.forEach(function (p) {
       h += '<div class="lc-row"><div class="lc-name"><b>' + esc(p.name) + "</b><small>" + left[p.id].length + " kart · " + (st.lastRoundPts[p.id] || 0) + " puan</small></div><div class=\"lc-cards\">";
-      left[p.id].map(function (c) { return { c: c }; }).sort(handSort).forEach(function (it) { h += mini(it.c); });
+      left[p.id].map(function (c) { return { c: c }; }).sort(handSort).forEach(function (it) {
+        var pt = cardPts(it.c);
+        h += '<span class="lc-card">' + mini(it.c) + '<em class="lc-pt p' + pt + '">' + pt + "</em></span>";
+      });
       h += "</div></div>";
     });
     return h + "</div>";
