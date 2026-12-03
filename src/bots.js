@@ -84,8 +84,18 @@ function pickCard(room, pid) {
   if ((room.botLevel || "mid") === "easy") return ok[0];
   // Önünde bomba varsa önce Kalkan ya da Ayna
   if (bombOnMe) { const d = ok.find((x) => R.DEFENSE.has(x.c.type)); if (d) return d; }
-  ok.sort((a, b) => R.cardPoints(b.c) - R.cardPoints(a.c));
-  return ok[0];
+  const byPts = (a, b) => R.cardPoints(b.c) - R.cardPoints(a.c);
+  // Ceza gelmişse savunma kartları serbest
+  if (stack) return ok.sort(byPts)[0];
+  // Normal sırada Kalkan ve Ayna saklanır: önce diğer kartlar
+  const normal = ok.filter((x) => !R.DEFENSE.has(x.c.type));
+  if (normal.length) return normal.sort(byPts)[0];
+  // Elinde yalnız savunma kartı uyuyorsa: el bitmeye yakınsa (3 kart ya da az) at,
+  // Zor bot ayrıca bir rakip bitirmek üzereyse (1-2 kart) atar; yoksa kart çeker / pas geçer.
+  const nearEnd = hand.length <= 3;
+  const rivalClose = room.botLevel === "hard" && room.players.some((p) => p.id !== pid && (g.hands[p.id] || []).length <= 2);
+  if (nearEnd || rivalClose) return ok.sort(byPts)[0];
+  return null;
 }
 
 function playPick(room, pid, pick, fx) {
