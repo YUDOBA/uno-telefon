@@ -1,6 +1,6 @@
 {
   "name": "dapai",
-  "version": "102.0.0",
+  "version": "103.0.0",
   "description": "Dapai - telefonlardan kodla katılınan çok oyunculu kart oyunu",
   "main": "server.js",
   "scripts": {

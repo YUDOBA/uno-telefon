@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V102";
+  var CLIENT_V = "V103";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -639,7 +639,7 @@
     // Masa
     h += '<div class="table">';
     var dirRev = g.direction !== 1;
-    h += '<div class="felt"><div class="dir' + (dirRev ? " rev" : "") + '">' + IC.dir + (dirRev ? "Ters" : "Saat") + "</div>" + cardHtml(g.top) +
+    h += '<div class="felt">' + cardHtml(g.top) +
       '<div class="colname col-' + g.chosenColor + '">' + (SYM[g.chosenColor] ? '<span class="sy">' + SYM[g.chosenColor] + "</span>" : "") + (COLOR_TR[g.chosenColor] || "") + "</div>" + "</div>";
     st.seats.forEach(function (id) {
       var p = player(id); if (!p) return;
@@ -1329,11 +1329,13 @@
   // Masada oyunun dönüş yönünü gösteren oklar (Ters atılınca parlayıp yön değiştirir)
   function drawDir() {
     var t = $(".table"), st = S.state; if (!t || !st || !st.game) return;
-    var W = t.clientWidth, Hh = t.clientHeight, n = (st.seats || []).length; if (n < 2 || !W || !Hh) return;
+    var W = t.clientWidth, Hh = t.clientHeight, n = (st.seats || []).length;
+    // 2 kişide yönün anlamı yok: ok gösterme
+    if (n < 3 || !W || !Hh) { S.lastDir = st.game.direction; return; }
     var rev = st.game.direction !== 1;
     if (S.lastDir != null && S.lastDir !== st.game.direction) S.dirFlashAt = Date.now();
     S.lastDir = st.game.direction;
-    var flash = S.dirFlashAt && Date.now() - S.dirFlashAt < 1600;
+    var since = S.dirFlashAt ? Date.now() - S.dirFlashAt : 1e9, flash = since < 1600;
     var cx = W / 2, cy = Hh / 2, rx = W * 0.38, ry = Hh * 0.40, span = 2 * Math.PI / n, paths = "";
     for (var k = 0; k < n; k++) {
       var a0 = Math.PI / 2 + k * span + span * 0.3, a1 = Math.PI / 2 + k * span + span * 0.7, d = "";
@@ -1344,11 +1346,12 @@
       }
       paths += '<path class="arc" d="' + d + '" marker-end="url(#dirhead)"/>';
     }
-    var svg = '<svg class="dir-ring' + (flash ? " flash" : "") + '" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + " " + Hh + '" aria-hidden="true">' +
+    var svg = '<svg class="dir-ring' + (flash ? " flash" : "") + '"' + (flash ? ' style="animation-delay:-' + since + 'ms"' : "") + ' width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + " " + Hh + '" aria-hidden="true">' +
       '<defs><marker id="dirhead" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path class="head" d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>' + paths + "</svg>";
     var old = $(".dir-ring", t); if (old) old.remove();
     t.insertAdjacentHTML("afterbegin", svg);
-    if (flash) setTimeout(function () { var r = $(".dir-ring"); if (r && Date.now() - S.dirFlashAt >= 1500) r.classList.remove("flash"); }, 1650);
+    // Yön değişince ortada kısa bir yazı
+    if (flash) t.insertAdjacentHTML("beforeend", '<div class="dir-pop" style="animation-delay:-' + since + 'ms">Yön değişti!</div>');
   }
   // Oyunun kendi tasarımında onay penceresi (sistem penceresi yerine)
   function ask(o) { S.ask = o; render(); }
