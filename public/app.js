@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V107";
+  var CLIENT_V = "V108";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -169,8 +169,9 @@
     checkVersion(d.v);
   });
   socket.on("state", function (s) {
-    var prev = S.state;
+    var prev = S.state, wasMine = isMyTurn();
     S.state = s;
+    if (!wasMine && isMyTurn() && prev && prev.status === "playing") sfx("turn", 250);
     checkVersion(s.v);
     S.clockEnd = s.clockLeftMs ? Date.now() + s.clockLeftMs : 0;
     // Yeni tur başlayınca logo animasyonu
@@ -181,7 +182,10 @@
     }
     if (s.status !== "winnerShow") S.endView = null;
     if (prev && prev.status !== s.status && s.status === "playing") S.view = "table";
-    if (prev && prev.status === "playing" && s.status === "winnerShow") setTimeout(confetti, 200);
+    if (prev && prev.status === "playing" && s.status === "winnerShow") {
+      setTimeout(confetti, 200);
+      sfx(prev.game && s.game && s.game.winnerId && s.game.winnerId !== S.me.id ? "lose" : "win", 200);
+    }
     if (!s.game || s.status !== "playing") { S.pick = null; S.picked = null; }
     if (S.view === "chat") S.seenChat = (s.chat || []).length;
     var info = { how: 1, rules: 1, cards: 1 };
@@ -204,11 +208,13 @@
   socket.on("roomClosed", function (m) { leaveLocal(); toast(m || "Oda kapatıldı.", true); });
   socket.on("cardFly", function (d) {
     if (!d || !d.card) return;
+    sfx("play");
     // Sürükleyerek attığımız kartın animasyonu zaten bizde başladı
     if (d.fromId === S.me.id && S.skipFlyUntil && Date.now() < S.skipFlyUntil) { S.skipFlyUntil = 0; return; }
     addFx({ kind: "play", pid: d.fromId, card: d.card, dur: 1600 });
   });
   socket.on("cardDraw", function (d) {
+    if (d) sfx("draw", 0, d.toId === S.me.id ? 1 : 0.45);
     // Kendi çektiğimiz kartlar: desteden çıkıp dönerek elimizdeki yerine oturur (state gelince başlar)
     if (d && d.toId === S.me.id && S.screen === "game") { S.drawPending = { n: d.n || 1 }; return; }
     addFx({ kind: "draw", pid: d && d.toId, dur: 800 });
@@ -223,8 +229,10 @@
   });
   socket.on("special", function (d) { if (d && S.state && S.screen === "game") playSpecial(d); });
   socket.on("bombBoom", function (d) {
+    if (d && S.screen === "game" && animMode() === "sade") sfx("boom");
     if (d && S.screen === "game" && animMode() !== "sade") {
       var st = animStart(2400);
+      sfx("boom", Math.max(0, st - Date.now()) + 150);
       addFx({ kind: "boom", pid: d.playerId, start: st, dur: 2400 });
       setTimeout(function () { var t = $(".table"); if (t) { t.classList.add("shake"); setTimeout(function () { var t2 = $(".table"); if (t2) t2.classList.remove("shake"); }, 600); } }, Math.max(0, st - Date.now() + 150));
     }
@@ -233,6 +241,7 @@
   });
   socket.on("dapaiShout", function (d) {
     S.burst = { pid: d.playerId, name: d.name, start: Date.now() };
+    sfx("dapai");
     if (d.playerId !== S.me.id) { try { if (navigator.vibrate) navigator.vibrate([400, 120, 400, 120, 400]); } catch (e) {} }
     render();
     setTimeout(function () { S.burst = null; render(); }, 1000);
@@ -354,6 +363,88 @@
 
   // ---------- Özel kart animasyonları ----------
   function animMode() { return LS.get("yd_anim", "full"); }
+
+  // ---------- Sesler (V108) ----------
+  // Kayıtlı sesler sfx/ klasöründe; kısa efektler Web Audio ile telefonda üretilir.
+  // iPhone sesi ancak ilk dokunuştan sonra açar: ilk dokunuşta ses motoru uyandırılır.
+  function soundOn() { return LS.get("yd_sound", "on") !== "off"; }
+  var AC = null, SFX_BUF = {}, SFX_FILES = { play: 1, draw: 1, pass: 1, pen: 1, dapai: 1 }, master = null;
+  function audioCtx() {
+    if (AC) return AC;
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    try { AC = new C(); master = AC.createGain(); master.gain.value = 0.85; master.connect(AC.destination); } catch (e) { AC = null; return null; }
+    Object.keys(SFX_FILES).forEach(function (k) {
+      fetch("sfx/" + k + ".mp3").then(function (r) { return r.arrayBuffer(); })
+        .then(function (b) { return new Promise(function (ok, no) { AC.decodeAudioData(b, ok, no); }); })
+        .then(function (buf) { SFX_BUF[k] = buf; }).catch(function () {});
+    });
+    return AC;
+  }
+  function unlockAudio() {
+    var c = audioCtx(); if (!c) return;
+    if (c.state === "suspended") { try { c.resume(); } catch (e) {} }
+    try { var b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) {}
+  }
+  ["pointerdown", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, unlockAudio, { passive: true }); });
+  function sfxFile(k, vol, at) {
+    var c = AC, buf = SFX_BUF[k]; if (!c || !buf) return;
+    var src = c.createBufferSource(), g = c.createGain(); g.gain.value = vol == null ? 1 : vol;
+    src.buffer = buf; src.connect(g); g.connect(master); src.start(at || c.currentTime);
+  }
+  function osc(type, f1, f2, t0, dur, vol) {
+    var c = AC, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f1, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(t0, dur, vol, fFrom, fTo) {
+    var c = AC, n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    var src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = b; f.type = "bandpass"; f.Q.value = 0.8; f.frequency.setValueAtTime(fFrom, t0); if (fTo) f.frequency.exponentialRampToValueAtTime(fTo, t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.02);
+  }
+  // k: ses adı, delayMs: animasyonla aynı anda çalması için bekleme
+  function sfx(k, delayMs, vol) {
+    if (!soundOn() || document.hidden) return;
+    var c = audioCtx(); if (!c || c.state !== "running") return;
+    var t = c.currentTime + Math.max(0, (delayMs || 0) / 1000);
+    try {
+      if (SFX_FILES[k]) return sfxFile(k, vol, t);
+      switch (k) {
+        case "turn": osc("sine", 880, 0, t, 0.18, 0.35); osc("sine", 1320, 0, t + 0.11, 0.3, 0.3); break;
+        case "boom": osc("sine", 140, 35, t, 0.9, 0.9); noise(t, 0.8, 0.7, 1800, 120); break;
+        case "tick": osc("square", 1600, 0, t, 0.05, 0.12); osc("square", 1600, 0, t + 0.22, 0.05, 0.12); break;
+        case "gift": [1047, 1319, 1568, 2093].forEach(function (f, i) { osc("triangle", f, 0, t + i * 0.07, 0.35, 0.22); }); break;
+        case "mirror": osc("sine", 1500, 3000, t, 0.5, 0.18); osc("sine", 2250, 4500, t + 0.05, 0.45, 0.12); noise(t, 0.4, 0.15, 6000, 9000); break;
+        case "shield": osc("triangle", 330, 660, t, 0.45, 0.3); osc("sine", 990, 0, t + 0.1, 0.4, 0.15); break;
+        case "whoosh": noise(t, 0.45, 0.5, 400, 3000); break;
+        case "skip": osc("square", 520, 260, t, 0.22, 0.12); break;
+        case "reverse": osc("triangle", 600, 900, t, 0.15, 0.2); osc("triangle", 900, 600, t + 0.15, 0.15, 0.2); break;
+        case "wild": noise(t, 0.6, 0.25, 300, 4000); osc("sine", 523, 1047, t, 0.5, 0.15); break;
+        case "win": [523, 659, 784, 1047].forEach(function (f, i) { osc("triangle", f, 0, t + i * 0.12, i === 3 ? 0.8 : 0.22, 0.3); }); osc("sine", 1568, 0, t + 0.36, 0.8, 0.12); break;
+        case "lose": [523, 466, 392].forEach(function (f, i) { osc("triangle", f, 0, t + i * 0.16, 0.3, 0.2); }); break;
+      }
+    } catch (e) {}
+  }
+  function spSound(d, st) {
+    var at = function (ms) { return Math.max(0, st - Date.now()) + ms; };
+    if (d.kind === "cancel" || d.kind === "defuse") return sfx("shield", at(250));
+    if (d.kind === "back" || d.kind === "bombBack") return sfx("mirror", at(200));
+    switch (d.type) {
+      case "draw2": case "wild4": case "wdraw2": case "wtarget2": case "custom": sfx("pen", at(300)); break;
+      case "skip": case "wskip2": sfx("skip", at(300)); break;
+      case "reverse": sfx("reverse", at(100)); break;
+      case "wild": sfx("wild", at(150)); break;
+      case "bomb": sfx("tick", at(300)); break;
+      case "gift": sfx("gift", at(1400)); break;
+      case "swap": case "shuffle": sfx("whoosh", at(300)); break;
+      case "shield": sfx("shield", at(300)); break;
+      case "mirror": sfx("mirror", at(300)); break;
+      case "eye": sfx("mirror", at(300), 0.6); break;
+    }
+  }
   // Animasyonlar sıraya girer; çok birikirse beklemeden başlar (oyun geride kalmasın)
   function animStart(dur) {
     var now = Date.now(), st = Math.max(now, S.animUntil || 0);
@@ -369,6 +460,7 @@
     var sade = animMode() === "sade";
     var big = SP_BIG[d.type] || d.kind === "back" || d.kind === "bombBack";
     var dur = sade ? 1100 : (big ? 2300 : 1500), st = animStart(dur);
+    spSound(d, st);
     var title = SP_NAME[d.type] || "";
     if (d.kind === "cancel") title += "! Ceza silindi";
     else if (d.kind === "defuse") title += "! Bomba söküldü";
@@ -662,6 +754,8 @@
     ["calm", "normal", "fast"].forEach(function (k) { h += '<button data-act="speed" data-arg="' + k + '"' + ((st.speed || "normal") === k ? ' class="on"' : "") + ">" + sp[k] + "</button>"; });
     h += '</div><span>Animasyon</span><div class="seg">';
     [["full", "Tam"], ["sade", "Sade"]].forEach(function (x) { h += '<button data-act="anim" data-arg="' + x[0] + '"' + (animMode() === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>"; });
+    h += '</div><span>Ses</span><div class="seg">';
+    [["on", "Açık"], ["off", "Kapalı"]].forEach(function (x) { h += '<button data-act="sound" data-arg="' + x[0] + '"' + ((soundOn() ? "on" : "off") === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>"; });
     h += "</div></div></div>";
 
     h += '<div class="actions">';
@@ -1356,6 +1450,7 @@
       socket.emit("settings", d);
     },
     anim: function (k) { LS.set("yd_anim", k); render(); },
+    sound: function (k) { LS.set("yd_sound", k); render(); if (k === "on") { unlockAudio(); sfx("turn"); } },
     speed: function (k) { if (S.state.hostId === S.me.id) socket.emit("settings", { speed: k }); },
     log: function () { S.showLog = true; render(); },
     logClose: function () { S.showLog = false; render(); },
@@ -1376,7 +1471,7 @@
       ask({ title: "Oda kapansın mı?", text: "Oda herkes için kapanacak ve oyun biter.", ok: "Odayı kapat", cancel: "Vazgeç", danger: true, fn: go });
     },
     dapai: function () { socket.emit("dapai"); },
-    pass: function () { S.picked = null; socket.emit("pass"); },
+    pass: function () { S.picked = null; sfx("pass"); socket.emit("pass"); },
     draw: function () { S.picked = null; socket.emit("draw"); },
     view: function (v) { S.view = v; if (v === "chat") S.seenChat = (S.state.chat || []).length; render(); },
     chat: function () {
