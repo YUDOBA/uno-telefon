@@ -78,9 +78,12 @@ function pickCard(room, pid) {
   const top = g.discard[g.discard.length - 1];
   const stack = E.activeStack(g);
   const ok = [];
-  hand.forEach((c, i) => { if (R.canPlay(c, top, g.chosenColor, stack)) ok.push({ c, i }); });
+  const bombOnMe = g.bomb && g.bomb.target === pid && !stack;
+  hand.forEach((c, i) => { if (R.canPlay(c, top, g.chosenColor, stack) || (bombOnMe && R.DEFENSE.has(c.type))) ok.push({ c, i }); });
   if (!ok.length) return null;
   if ((room.botLevel || "mid") === "easy") return ok[0];
+  // Önünde bomba varsa önce Kalkan ya da Ayna
+  if (bombOnMe) { const d = ok.find((x) => R.DEFENSE.has(x.c.type)); if (d) return d; }
   ok.sort((a, b) => R.cardPoints(b.c) - R.cardPoints(a.c));
   return ok[0];
 }
@@ -90,7 +93,7 @@ function playPick(room, pid, pick, fx) {
   const rest = hand.filter((_, i) => i !== pick.i);
   // Hediye: en yüksek puanlı kartı verir
   let giftIndex;
-  if (pick.c.type === "gift" && rest.length) {
+  if (pick.c.type === "gift" && rest.length >= 2) {
     let best = -1;
     hand.forEach((c, i) => { if (i !== pick.i && (best < 0 || R.cardPoints(c) > R.cardPoints(hand[best]))) best = i; });
     giftIndex = best;
@@ -98,7 +101,7 @@ function playPick(room, pid, pick, fx) {
   return E.play(room, pid, {
     cardIndex: pick.i, giftIndex,
     chosenColor: bestColor(rest.length ? rest : hand),
-    targetId: pickTarget(room, pid, (pick.c.type === "swap" || pick.c.type === "gift") && room.botLevel !== "easy"),
+    targetId: pickTarget(room, pid, ((pick.c.type === "swap" || pick.c.type === "gift") && room.botLevel !== "easy") || pick.c.type === "bomb"),
     assign: splitEight(room, pid)
   }, fx);
 }
@@ -123,11 +126,15 @@ function botStep(room, fx) {
     else E.draw(room, pid, fx);
     return true;
   }
-  if ((g.hands[pid] || []).length === 2) g.saidUno[pid] = true;
+  const sayIfNeeded = () => {
+    const h = g.hands[pid] || [];
+    if (h.length === 2 || (h.length === 3 && h.some((c) => c.type === "gift"))) g.saidUno[pid] = true;
+  };
+  sayIfNeeded();
   let pick = pickCard(room, pid);
   if (!pick && !(g.pendingDrawn && g.pendingDrawn.playerId === pid)) {
     E.draw(room, pid, fx);
-    if ((g.hands[pid] || []).length === 2) g.saidUno[pid] = true;
+    sayIfNeeded();
     pick = pickCard(room, pid);
   }
   if (pick) playPick(room, pid, pick, fx);

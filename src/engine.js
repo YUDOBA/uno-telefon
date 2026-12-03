@@ -140,14 +140,16 @@ function play(room, pid, opts, fx) {
   if (!card) return "Kart bulunamadı.";
   if (g.drawQueue.length && !R.DEFENSE.has(card.type)) return "Önce ceza çekilmeli.";
   const top = g.discard[g.discard.length - 1];
-  if (!R.canPlay(card, top, g.chosenColor, activeStack(g))) return "Bu kart oynanamaz.";
+  const bombOnMe = !!(g.bomb && g.bomb.target === pid && !isPenalty(g) && R.DEFENSE.has(card.type));
+  if (!bombOnMe && !R.canPlay(card, top, g.chosenColor, activeStack(g))) return "Bu kart oynanamaz.";
   if (R.NEEDS_COLOR.has(card.type) && !R.COLORS.includes(opts.chosenColor)) return "Renk seç.";
   const others = room.players.filter((p) => p.id !== pid);
-  if (R.NEEDS_TARGET.has(card.type) && !others.some((p) => p.id === opts.targetId)) return "Oyuncu seç.";
+  const giftPlain = card.type === "gift" && hand.length <= 2; // 2 kartta Hediye sıradan kart
+  if (R.NEEDS_TARGET.has(card.type) && !giftPlain && !others.some((p) => p.id === opts.targetId)) return "Oyuncu seç.";
 
-  // Hediye: verilecek kart elde olmalı (tek kart kaldıysa hediye yok)
+  // Hediye: 3 ve daha fazla kartta bir kart hediye edilir; 2 kartta sıradan kart gibi atılır
   let giftIdx = -1;
-  if (card.type === "gift" && hand.length > 1) {
+  if (card.type === "gift" && hand.length > 2) {
     giftIdx = parseInt(opts.giftIndex, 10);
     if (!(giftIdx >= 0 && giftIdx < hand.length) || giftIdx === idx) return "Hediye edilecek kartı seç.";
   }
@@ -203,7 +205,7 @@ function play(room, pid, opts, fx) {
 
   // Dapai demeden tek kart kaldıysa 2 ceza
   let unoMiss = false;
-  if (n0 === 2 && hand.length <= 1 && !g.saidUno[pid]) { drawCards(g, pid, 2, fx); unoMiss = true; }
+  if (n0 >= 2 && hand.length <= 1 && !g.saidUno[pid]) { drawCards(g, pid, 2, fx); unoMiss = true; }
   if (hand.length === 0) { endRound(room, pid); return null; }
   const missTxt = unoMiss ? " Dapai demediği için 2 ceza çekti." : "";
   const nxt = nextSeat(room, pid, 1);
@@ -307,6 +309,18 @@ function play(room, pid, opts, fx) {
         g.currentId = src;
         map[src] = "Ayna! " + penAmt + " kartlık ceza sana döndü. Cezayı çek.";
         setNotice(g, by + " Ayna attı: " + penAmt + " kartlık ceza " + nameOf(room, src) + " oyuncusuna döndü." + colTxt + missTxt, map);
+      } else if (!wasPen && g.bomb && g.bomb.target === pid) {
+        // Bomba bendeyken: Kalkan söker, Ayna atana geri yollar
+        const bombBy = g.bomb.by;
+        g.currentId = nxt;
+        if (card.type === "mirror" && bombBy !== pid && g.hands[bombBy]) {
+          g.bomb = { target: bombBy, by: pid, left: 2, wasActor: false };
+          map[bombBy] = "Ayna! Bomba sana döndü. 2. sıranda patlayacak.";
+          setNotice(g, by + " Ayna attı: bomba " + nameOf(room, bombBy) + " oyuncusuna döndü!" + colTxt + missTxt, map);
+        } else {
+          g.bomb = null;
+          setNotice(g, by + " " + (card.type === "shield" ? "Kalkanla" : "Aynayla") + " bombayı söktü!" + colTxt + missTxt, map);
+        }
       } else if (wasPen) {
         // Kalkan (ya da geri dönemeyen Ayna): ceza silinir
         g.drawQueue = restQ;
@@ -327,11 +341,15 @@ function play(room, pid, opts, fx) {
       setNotice(g, by + " Göz ile " + nameOf(room, t) + " oyuncusunun eline baktı." + missTxt, map);
       break;
     }
-    case "bomb":
-      g.bomb = { left: 3, by: pid };
+    case "bomb": {
+      // Hedefli bomba: seçilen oyuncunun önüne konur, onun 2. sırasında patlar (3 kart)
+      const t = opts.targetId;
+      g.bomb = { target: t, by: pid, left: 2, wasActor: false };
       g.currentId = nxt;
-      setNotice(g, by + " Bomba kurdu! 3 hamle sonra sırası gelen 3 kart çeker." + colTxt + missTxt, map);
+      map[t] = "Önüne bomba kondu! 2. sıranda patlar. Kalkan söker, Ayna geri yollar.";
+      setNotice(g, by + " " + nameOf(room, t) + " oyuncusunun önüne bomba koydu! 2. sırasında patlar." + colTxt + missTxt, map);
       break;
+    }
     case "gift":
       g.currentId = nxt;
       if (gift) map[opts.targetId] = by + " sana bir kart hediye etti.";
@@ -342,35 +360,36 @@ function play(room, pid, opts, fx) {
       setNotice(g, by + " " + R.cardLabel(card) + " attı." + missTxt, map);
   }
   g._lc = null;
-  if (card.type !== "bomb") tickBomb(room, fx);
+  bombCheck(room, fx);
   if (fx.reshuffled) noteReshuffle(g);
   return null;
 }
 
-// Bomba: her hamlede bir azalır; sıfırda o an sırası gelen 3 kart çeker
-function tickBomb(room, fx) {
+// Bomba: hedef oyuncunun her sırası başladığında sayaç azalır; 2. sırasının başında patlar ve 3 kart çeker
+function bombCheck(room, fx) {
   const g = room.game;
-  if (!g || !g.bomb || room.status !== "playing") return;
-  g.bomb.left--;
-  if (g.bomb.left > 0) return;
-  const by = g.bomb.by;
-  g.bomb = null;
-  if (!isPenalty(g)) g.penChain = [];
-  chainAdd(g, by, { color: "black", type: "bomb", value: "bomb" }, 3, "bomb");
-  const t = actorOf(g);
-  if (g.drawQueue.length) g.drawQueue[0].left += 3;
-  else if (g.plusStack > 0) {
-    g.drawQueue = [{ playerId: t, left: g.plusStack + 3 }];
-    g.plusStack = 0; g.stackKind = "bomb";
-  } else {
-    g.drawQueue = [{ playerId: t, left: 3 }];
-    g.stackKind = "bomb"; g.afterDrawTo = t; g.currentId = t;
+  if (!g || !g.bomb || room.status !== "playing" || g.winnerId) return;
+  const b = g.bomb;
+  if (!g.hands[b.target]) { g.bomb = null; return; }
+  const myTurn = actorOf(g) === b.target && !isPenalty(g);
+  if (myTurn && !b.wasActor) {
+    b.left--;
+    if (b.left <= 0) {
+      g.bomb = null;
+      const t = b.target;
+      g.penChain = [];
+      chainAdd(g, b.by, { color: "black", type: "bomb", value: "bomb" }, 3, "bomb");
+      g.drawQueue = [{ playerId: t, left: 3 }];
+      g.stackKind = "bomb"; g.afterDrawTo = t; g.currentId = t; g.penaltyBy = b.by;
+      if (fx) fx.events.push(["bombBoom", { playerId: t, name: nameOf(room, t) }]);
+      const m = {}; m[t] = "Bomba sende patladı! 3 kart çek.";
+      setNotice(g, "Bomba patladı! " + nameOf(room, t) + " 3 kart çekiyor.", m);
+      return;
+    }
+    const m = {}; m[b.target] = "Önündeki bomba bir sonraki sıranda patlayacak! Kalkan söker, Ayna geri yollar.";
+    if (g.noticeYou) Object.assign(g.noticeYou, m); else g.noticeYou = m;
   }
-  g.penaltyBy = by;
-  if (fx) fx.events.push(["bombBoom", { playerId: t, name: nameOf(room, t) }]);
-  g.notice = "Bomba patladı! " + nameOf(room, t) + " 3 kart çeker. " + (g.notice || "");
-  g.noticeYou = {};
-  g.noticeYou[t] = "Bomba sende patladı! Cezayı çek.";
+  b.wasActor = myTurn;
 }
 
 function noteReshuffle(g) {
@@ -406,6 +425,7 @@ function draw(room, pid, fx) {
       m[g.currentId] = "Sana " + g.drawQueue[0].left + " kart ceza. Cezayı çek.";
       setNotice(g, nameOf(room, pid) + " cezayı çekti. Sıra " + nameOf(room, g.currentId) + " oyuncusunun cezasında.", m);
     } else finishPenalty(room, pid);
+    bombCheck(room, fx);
     if (fx.reshuffled) noteReshuffle(g);
     return null;
   }
@@ -413,6 +433,7 @@ function draw(room, pid, fx) {
   if (g.plusStack > 0) {
     drawCards(g, pid, g.plusStack, fx);
     finishPenalty(room, pid);
+    bombCheck(room, fx);
     if (fx.reshuffled) noteReshuffle(g);
     return null;
   }
@@ -439,7 +460,7 @@ function pass(room, pid, fx) {
   g.currentId = nextSeat(room, pid, 1);
   room.moveSeq++;
   setNotice(g, nameOf(room, pid) + " pas geçti.");
-  tickBomb(room, fx);
+  bombCheck(room, fx);
   return null;
 }
 
@@ -447,7 +468,8 @@ function sayUno(room, pid, fx) {
   const g = room.game;
   if (!g || room.status !== "playing") return "Dapai denilemez.";
   const hand = g.hands[pid] || [];
-  if (hand.length !== 2) return "Dapai sadece 2 kart kalınca denir.";
+  const giftAt3 = hand.length === 3 && hand.some((c) => c.type === "gift");
+  if (hand.length !== 2 && !giftAt3) return "Dapai 2 kart kalınca denir (elinde Hediye varsa 3 kartta).";
   if (isPenalty(g) && actorOf(g) === pid) return "Ceza varken Dapai denilemez.";
   if (g.saidUno[pid]) return null;
   g.saidUno[pid] = true;

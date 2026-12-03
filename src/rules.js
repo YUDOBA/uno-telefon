@@ -35,7 +35,7 @@ const WIN_BONUS = 20;
 // Renk seçimi gereken kartlar (tüm siyahlar)
 const NEEDS_COLOR = new Set(Object.keys(BLACK_COUNTS));
 // Hedef oyuncu seçimi gereken kartlar
-const NEEDS_TARGET = new Set(["wtarget2", "swap", "eye", "gift"]);
+const NEEDS_TARGET = new Set(["wtarget2", "swap", "eye", "gift", "bomb"]);
 // Ceza gelince atılabilen savunma kartları
 const DEFENSE = new Set(["shield", "mirror"]);
 // Bu yığınlar varken hiçbir kart atılamaz, ceza çekilir

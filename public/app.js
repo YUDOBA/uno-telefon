@@ -1,7 +1,7 @@
 /* Dapai istemcisi — tek dosya */
 (function () {
   "use strict";
-  var CLIENT_V = "V101";
+  var CLIENT_V = "V102";
 
   // ---------- Yardımcılar ----------
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -84,11 +84,11 @@
     swap: { name: "El Değiş", text: "Her zaman atılır. Renk seçilir, seçtiğin oyuncuyla elleriniz yer değiştirir.", count: "1 adet", pts: 20 },
     shuffle: { name: "El Karıştır", text: "Her zaman atılır. Renk seçilir, bütün eller toplanıp karıştırılır, herkese eski sayısı kadar dağıtılır.", count: "1 adet", pts: 20 },
     skipall: { name: "Herkesi Atla", text: "Her zaman atılır. Renk seçilir, diğer herkes atlanır ve atan tekrar oynar.", count: "2 adet", pts: 30 },
-    shield: { name: "Kalkan", text: "Sana ceza gelince hangi renk olursa olsun atılır ve cezanın tamamını siler. Cezasız sırada aynı renge ya da başka Kalkana atılır.", count: "Her renkten 1 · toplam 4", pts: 20, isNew: 1 },
-    mirror: { name: "Ayna", text: "Sana ceza gelince atılır, cezanın tamamı cezayı atana geri döner. Cezasız sırada Joker gibi atılır, renk seçilir.", count: "2 adet", pts: 20, isNew: 1 },
+    shield: { name: "Kalkan", text: "Sana ceza gelince hangi renk olursa olsun atılır ve cezanın tamamını siler. Önüne bomba konduysa bombayı söker. Bunların dışında aynı renge ya da başka Kalkana atılır.", count: "Her renkten 1 · toplam 4", pts: 20, isNew: 1 },
+    mirror: { name: "Ayna", text: "Sana ceza gelince atılır, cezanın tamamı cezayı atana geri döner. Önüne bomba konduysa bomba atana döner. Bunların dışında Joker gibi atılır, renk seçilir.", count: "2 adet", pts: 20, isNew: 1 },
     eye: { name: "Göz", text: "Bir oyuncu seçersin, elindeki kartları 5 saniye yalnızca sen görürsün.", count: "Her renkten 1 · toplam 4", pts: 10, isNew: 1 },
-    bomb: { name: "Bomba", text: "Her zaman atılır, renk seçilir. 3 hamle sonra o an sırası gelen oyuncu 3 kart çeker.", count: "2 adet", pts: 20, isNew: 1 },
-    gift: { name: "Hediye", text: "Elinden bir kart seçip istediğin oyuncuya verirsin.", count: "Her renkten 1 · toplam 4", pts: 10, isNew: 1 }
+    bomb: { name: "Bomba", text: "Her zaman atılır. Renk ve bir oyuncu seçilir; bomba onun önüne konur ve onun 2. sırasında patlar: 3 kart çeker. O zamana kadar Kalkan atarsa bombayı söker, Ayna atarsa bomba atana döner.", count: "2 adet", pts: 20, isNew: 1 },
+    gift: { name: "Hediye", text: "Elinden bir kart seçip istediğin oyuncuya verirsin; elin 2 kart birden azalır. Bu yüzden elinde Hediye varken 3 kartta Dapai denir. 2 kartın kalınca Hediye sıradan kart gibi atılır, hediye verilmez.", count: "Her renkten 1 · toplam 4", pts: 10, isNew: 1 }
   };
   var WIN_BONUS = 20;
 
@@ -450,6 +450,7 @@
     Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el && keep[id] != null) el.value = keep[id]; });
     if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
     if (S.ask) app.insertAdjacentHTML("beforeend", askHtml());
+    if (S.screen === "game" && S.state && S.state.game && S.state.status === "playing") drawDir();
     if (S.info && S.screen === "game" && S.state && S.state.game) { var tb = $(".table"); if (tb) tb.insertAdjacentHTML("beforeend", infoHtml()); }
     if (S.screen === "game" && S.state && S.state.status === "playing" && S.state.game) {
       var gg = S.state.game;
@@ -597,6 +598,8 @@
   }
   function myHand() { return (S.state && S.state.game && S.state.game.hand) || []; }
   function isMyTurn() { var st = S.state; return !!(st && st.game && st.status === "playing" && st.game.actorId === S.me.id && !st.paused); }
+  function bombOnMe() { var g = S.state && S.state.game; return !!(g && g.bomb && g.bomb.targetId === S.me.id && !g.isPenalty); }
+  function playable(c) { var g = S.state.game; return canPlay(c, g.top, g.chosenColor, g.stackKind) || (bombOnMe() && !!DEFENSE[c.type]); }
   function canStack() {
     var g = S.state.game;
     return myHand().some(function (c) { return canPlay(c, g.top, g.chosenColor, g.stackKind); });
@@ -619,7 +622,8 @@
     if (T) h += coachHtml();
     else h += '<button class="notice' + (g.noticeYou ? " me" : "") + '" data-act="log" aria-label="Son hamleler">' + esc(note) + '<span class="nt-more">Son hamleler ›</span></button>';
 
-    var ydOn = myHand().length === 2 && !meP.saidUno && !(pen && mine);
+    var hn = myHand().length, hasGift = myHand().some(function (c) { return c.type === "gift"; });
+    var ydOn = (hn === 2 || (hn === 3 && hasGift)) && !meP.saidUno && !(pen && mine);
     var passOn = mine && g.drewOnce && !pen;
     var drawOn = mine && (pen || !g.drewOnce);
     h += '<div class="hud"><div class="hud-left">' +
@@ -636,14 +640,15 @@
     h += '<div class="table">';
     var dirRev = g.direction !== 1;
     h += '<div class="felt"><div class="dir' + (dirRev ? " rev" : "") + '">' + IC.dir + (dirRev ? "Ters" : "Saat") + "</div>" + cardHtml(g.top) +
-      '<div class="colname col-' + g.chosenColor + '">' + (SYM[g.chosenColor] ? '<span class="sy">' + SYM[g.chosenColor] + "</span>" : "") + (COLOR_TR[g.chosenColor] || "") + "</div>" + (g.bomb ? '<div class="bomb-tag" title="Bomba">' + IC.bomb + "<b>" + g.bomb + "</b></div>" : "") + "</div>";
+      '<div class="colname col-' + g.chosenColor + '">' + (SYM[g.chosenColor] ? '<span class="sy">' + SYM[g.chosenColor] + "</span>" : "") + (COLOR_TR[g.chosenColor] || "") + "</div>" + "</div>";
     st.seats.forEach(function (id) {
       var p = player(id); if (!p) return;
       var pos = seatPos(id), on = g.actorId === id;
       var cls = "seat" + (on ? (pen ? " pen" : " turn") : "") + (!p.connected && !p.isBot ? " off" : "");
       var backs = ""; for (var k = 0; k < Math.min(p.cardCount, 8); k++) backs += "<i></i>";
       h += '<div class="' + cls + '" style="left:' + pos.x + "%;top:" + pos.y + '%"><div class="nm">' + esc(p.name) + (id === S.me.id ? " (sen)" : "") + "</div>" +
-        '<div class="bk">' + backs + '</div><div class="ct">' + p.cardCount + " kart</div>" + (p.saidUno ? '<div class="ydtag">DAPAI!</div>' : "") + "</div>";
+        '<div class="bk">' + backs + '</div><div class="ct">' + p.cardCount + " kart</div>" + (p.saidUno ? '<div class="ydtag">DAPAI!</div>' : "") +
+        (g.bomb && g.bomb.targetId === id ? '<div class="seat-bomb' + (g.bomb.left <= 1 ? " hot" : "") + '" title="Bomba">' + IC.bomb + "<b>" + g.bomb.left + "</b></div>" : "") + "</div>";
     });
     h += "</div>";
 
@@ -652,7 +657,7 @@
     var hand = myHand().map(function (c, i) { return { c: c, i: i }; }).sort(handSort);
     h += '<div class="hand-wrap"><div class="hand' + (S.stowed ? " stowed" : "") + '">';
     hand.forEach(function (it) {
-      var ok = mine && canPlay(it.c, top, g.chosenColor, stack);
+      var ok = mine && playable(it.c);
       var cls = (mine ? (ok ? "ok" : "dim") : "") + (S.picked === it.i ? " picked" : "") + (S.incoming && S.incoming[it.i] ? " incoming" : "");
       h += cardHtml(it.c, cls, ' data-card="' + it.i + '"');
     });
@@ -731,7 +736,7 @@
   function pickOverlay() {
     var p = S.pick, c = p.card, st = S.state;
     var others = st.seats.map(player).filter(function (x) { return x && x.id !== S.me.id; });
-    var needTarget = c.type === "wtarget2" || c.type === "swap" || c.type === "eye" || c.type === "gift", custom = c.type === "custom";
+    var needTarget = c.type === "wtarget2" || c.type === "swap" || c.type === "eye" || c.type === "gift" || c.type === "bomb", custom = c.type === "custom";
     var needColor = !!NEEDS_COLOR[c.type], isGift = c.type === "gift";
     var h = '<div class="overlay"><div class="body">';
     h += '<div class="ov-head">' + mini(c) + "<h2>" + esc(cardName(c)) + "</h2></div>";
@@ -745,7 +750,7 @@
       ready = !!p.color;
     }
     if (needTarget) {
-      var ask = { swap: "Elini kiminle değiştireceksin?", wtarget2: "Kim 2 kart çeksin?", eye: "Kimin eline bakacaksın?", gift: "Hediyeyi kime vereceksin?" };
+      var ask = { swap: "Elini kiminle değiştireceksin?", wtarget2: "Kim 2 kart çeksin?", eye: "Kimin eline bakacaksın?", gift: "Hediyeyi kime vereceksin?", bomb: "Bombayı kimin önüne koyacaksın?" };
       h += '<p class="sub">' + ask[c.type] + '</p><div class="targets">';
       others.forEach(function (o) {
         h += '<button class="' + (p.target === o.id ? "on" : "") + '" data-act="pickTarget" data-arg="' + o.id + '"><span>' + esc(o.name) + "</span><span>" + o.cardCount + " kart</span></button>";
@@ -961,7 +966,7 @@
       '<div>' + mini(K("blue", "draw2"), "no") + '<span class="cap">+2</span></div></div></div>');
     h += RS(6, "Dapai!",
       '<div class="flow">' + mini(N("red", 3)) + mini(N("blue", 9)) + arrow() + '<span class="ydb">' + IC.yd + '</span><span class="pill ok">Bas</span></div>' +
-      '<p class="sub">2 kartın kaldığında, cezan yokken Dapai butonuna bas. Basmadan tek karta düşersen <b>2 ceza kartı</b> çekersin.</p>');
+      '<p class="sub">2 kartın kaldığında, cezan yokken Dapai butonuna bas. Elinde Hediye varsa 3 kartta da basabilirsin, çünkü Hediye elini 2 kart birden azaltır. Basmadan tek karta düşersen <b>2 ceza kartı</b> çekersin.</p>');
     var groups = [
       [5, [N("yellow", 7)], "Sayı kartları"],
       [10, [K("green", "skip"), K("red", "reverse"), K("blue", "draw2"), K("black", "wdraw2"), K("black", "wtarget2"), K("black", "wskip2"), K("red", "eye"), K("yellow", "gift")], "Atla, Ters, +2, Joker +2, Hedef +2, Çift Atla, Göz, Hediye"],
@@ -1082,7 +1087,7 @@
         hand: g.hands.me.map(function (c) { return { color: c.color, type: c.type, value: c.value, fresh: !!c.fresh }; }),
         deckCount: g.deck.length, plusStack: g.plusStack || 0, stackKind: penal ? g.stackKind : null, isPenalty: penal,
         penaltyLeft: g.drawQueue.length ? g.drawQueue[0].left : (g.plusStack || 0),
-        drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === "me"), winnerId: g.winnerId, bomb: g.bomb ? g.bomb.left : 0,
+        drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === "me"), winnerId: g.winnerId, bomb: g.bomb ? { left: g.bomb.left, targetId: g.bomb.target, byId: g.bomb.by } : null,
         log: (g.log || []).slice(-10), penChain: penal ? (g.penChain || []).map(function (x) {
           var pl = room.players.filter(function (q) { return q.id === x.by; })[0];
           return { name: pl ? pl.name : "?", byMe: x.by === "me", card: x.card, n: x.n, kind: x.kind };
@@ -1301,7 +1306,7 @@
       if (ts && ts.color && k !== ts.color) return toast("Bu alıştırmada " + COLOR_TR[ts.color] + " rengini seç.", true);
       S.pick.color = k;
       var t = S.pick.card.type;
-      if (t !== "wtarget2" && t !== "swap" && t !== "custom") return sendPick();
+      if (t !== "wtarget2" && t !== "swap" && t !== "custom" && t !== "bomb") return sendPick();
       render();
     },
     pickTarget: function (id) { S.pick.target = id; render(); },
@@ -1321,6 +1326,30 @@
     tutEnd: function (to) { tutStop(to === "home" ? "home" : to); }
   };
 
+  // Masada oyunun dönüş yönünü gösteren oklar (Ters atılınca parlayıp yön değiştirir)
+  function drawDir() {
+    var t = $(".table"), st = S.state; if (!t || !st || !st.game) return;
+    var W = t.clientWidth, Hh = t.clientHeight, n = (st.seats || []).length; if (n < 2 || !W || !Hh) return;
+    var rev = st.game.direction !== 1;
+    if (S.lastDir != null && S.lastDir !== st.game.direction) S.dirFlashAt = Date.now();
+    S.lastDir = st.game.direction;
+    var flash = S.dirFlashAt && Date.now() - S.dirFlashAt < 1600;
+    var cx = W / 2, cy = Hh / 2, rx = W * 0.38, ry = Hh * 0.40, span = 2 * Math.PI / n, paths = "";
+    for (var k = 0; k < n; k++) {
+      var a0 = Math.PI / 2 + k * span + span * 0.3, a1 = Math.PI / 2 + k * span + span * 0.7, d = "";
+      if (rev) { var tmp = a0; a0 = a1; a1 = tmp; }
+      for (var j = 0; j <= 14; j++) {
+        var a = a0 + (a1 - a0) * j / 14;
+        d += (j ? " L" : "M") + (cx + Math.cos(a) * rx).toFixed(1) + " " + (cy + Math.sin(a) * ry).toFixed(1);
+      }
+      paths += '<path class="arc" d="' + d + '" marker-end="url(#dirhead)"/>';
+    }
+    var svg = '<svg class="dir-ring' + (flash ? " flash" : "") + '" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + " " + Hh + '" aria-hidden="true">' +
+      '<defs><marker id="dirhead" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path class="head" d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>' + paths + "</svg>";
+    var old = $(".dir-ring", t); if (old) old.remove();
+    t.insertAdjacentHTML("afterbegin", svg);
+    if (flash) setTimeout(function () { var r = $(".dir-ring"); if (r && Date.now() - S.dirFlashAt >= 1500) r.classList.remove("flash"); }, 1650);
+  }
   // Oyunun kendi tasarımında onay penceresi (sistem penceresi yerine)
   function ask(o) { S.ask = o; render(); }
   function askHtml() {
@@ -1360,13 +1389,13 @@
   }
   // Kartı atmayı dener; renk gereken kartta seçim ekranını açar. Atıldıysa ya da ekran açıldıysa true
   // Atmadan önce seçim ekranı gereken kartlar (renk, oyuncu ya da hediye kartı)
-  function needsPick(c) { return !!(NEEDS_COLOR[c.type] || c.type === "eye" || (c.type === "gift" && myHand().length > 1)); }
+  function needsPick(c) { return !!(NEEDS_COLOR[c.type] || c.type === "eye" || (c.type === "gift" && myHand().length > 2)); }
   function tryPlay(i) {
     var st = S.state; if (!st || !st.game) return false;
     var g = st.game, c = myHand()[i];
     if (!c) return false;
     if (!isMyTurn()) { toast("Sıra sende değil."); return false; }
-    if (!canPlay(c, g.top, g.chosenColor, g.stackKind)) { toast("Bu kart oynanamaz."); return false; }
+    if (!playable(c)) { toast("Bu kart oynanamaz."); return false; }
     if (T && !tutCardOk(c)) { tutHint(); return false; }
     S.picked = null;
     if (needsPick(c)) { S.pick = { i: i, card: c, color: null, target: null, assign: {}, gift: null }; render(); return true; }
@@ -1498,7 +1527,7 @@
   }, { passive: true });
   // Sayfa kaymasını engelle (kaydırılabilir alanlar hariç)
   document.addEventListener("touchmove", function (e) {
-    if (e.target.closest(".scroll, .chat-box, .players, .targets")) return;
+    if (e.target.closest(".scroll, .chat-box, .players, .targets, .log-list, .overlay .body")) return;
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
 

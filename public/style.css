@@ -479,3 +479,18 @@ button.notice { display: block; width: 100%; text-align: left; border: 0; font-f
 .pc-row .mini { flex: 0 0 auto; }
 .pc-more { font-size: .75rem; color: #e9b3c6; }
 .pc-foot { margin-top: 6px; font-size: .8rem; color: #ffd6e4; }
+
+/* ---------- Yön okları, bomba koltukta, kaydırma düzeltmesi (V102) ---------- */
+.dir-ring { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; color: rgba(255,255,255,.22); }
+.dir-ring path.arc { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 7 9; animation: dirflow 1.6s linear infinite; }
+.dir-ring.flash { color: #F5C400; animation: dirflash 1.5s ease-out; }
+.dir-ring.flash path.arc { stroke-width: 4; }
+@keyframes dirflow { to { stroke-dashoffset: -32; } }
+@keyframes dirflash { 0% { opacity: 0; transform: rotate(-25deg) scale(.9); } 30% { opacity: 1; transform: none; } 100% { opacity: 1; } }
+.dir-ring.flash { transform-origin: 50% 50%; }
+.seat-bomb { position: absolute; right: -14px; top: -14px; display: flex; align-items: center; gap: 1px; padding: 2px 6px 2px 3px; border-radius: 12px; background: #3a1414; color: #ffb4a0; font-weight: 900; font-size: .85rem; box-shadow: 0 0 0 2px #ff6b4a; z-index: 3; animation: bombt 1.2s ease-in-out infinite; }
+.seat-bomb svg { width: 18px; height: 18px; }
+.seat-bomb.hot { background: #ff6b4a; color: #fff; animation: bombhot .5s ease-in-out infinite; }
+@keyframes bombhot { 0%,100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.15); } }
+.log-ov .body { justify-content: flex-start; overflow: hidden; }
+.log-ov .log-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; }

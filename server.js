@@ -10,7 +10,7 @@ const R = require("./src/rules");
 const E = require("./src/engine");
 const B = require("./src/bots");
 
-const VERSION = "V101";
+const VERSION = "V102";
 const PORT = process.env.PORT || 3000;
 const STORE = path.join(__dirname, "rooms-v85.json");
 const EMPTY_CLOSE_MS = 45000;
@@ -130,7 +130,7 @@ function publicRoom(room, viewerId) {
       stackKind: penal ? g.stackKind : null, isPenalty: penal,
       penaltyLeft: g.drawQueue.length ? g.drawQueue[0].left : (g.plusStack || 0),
       drewOnce: !!(g.pendingDrawn && g.pendingDrawn.playerId === viewerId),
-      bomb: g.bomb ? g.bomb.left : 0,
+      bomb: g.bomb ? { left: g.bomb.left, targetId: g.bomb.target, byId: g.bomb.by } : null,
       log: (g.log || []).slice(-10).map((x) => ({ t: x.t, text: x.text, card: x.card })),
       penChain: penal ? (g.penChain || []).map((x) => ({ name: (room.players.find((p) => p.id === x.by) || {}).name || "?", byMe: x.by === viewerId, card: x.card, n: x.n, kind: x.kind })) : [],
       winnerId: g.winnerId
